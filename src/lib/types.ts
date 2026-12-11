@@ -29,6 +29,7 @@ export type TaskPriority = 'low' | 'normal' | 'high';
 export interface OpsTask {
   id: string;
   project_id: string;
+  location_id: string | null;
   title: string;
   category: TaskCategory;
   status: TaskStatus;
@@ -36,6 +37,10 @@ export interface OpsTask {
   agency: string;
   fee_estimate: number | null;
   fee_currency: Currency;
+  price_paid: boolean;
+  contact_name: string;
+  contact_phone: string;
+  contact_email: string;
   due_date: string | null;
   is_completed: boolean;
   completed_by: string | null;
@@ -60,7 +65,14 @@ export interface OpsTaskStep {
   id: string;
   section_id: string;
   project_id: string;
+  location_id: string | null;
   title: string;
+  contact_name: string;
+  contact_phone: string;
+  contact_email: string;
+  quote_price: number | null;
+  quote_currency: Currency;
+  price_paid: boolean;
   is_completed: boolean;
   completed_by: string | null;
   completed_at: string | null;
@@ -84,12 +96,14 @@ export interface OpsLocation {
   id: string;
   project_id: string;
   name: string;
+  city: string;
   address: string;
   maps_url: string;
   open_days: string[];
   open_hours: string;
   phone: string;
   notes: string;
+  sort_order: number;
   created_at: string;
 }
 
@@ -107,9 +121,15 @@ export interface OpsCost {
   created_at: string;
 }
 
+export type DocTag = 'receipt' | 'quote' | 'permit' | 'photo' | 'document';
+
 export interface OpsFile {
   id: string;
   project_id: string;
+  location_id: string | null;
+  task_id: string | null;
+  step_id: string | null;
+  doc_tag: DocTag;
   file_name: string;
   storage_path: string;
   file_type: 'photo' | 'document';

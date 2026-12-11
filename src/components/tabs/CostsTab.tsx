@@ -1,18 +1,35 @@
 import { useState } from 'react';
 import { Calculator as CalcIcon, CheckCircle2, Plus, Trash2 } from 'lucide-react';
-import type { Currency, OpsCost, OpsProject, OpsTeamMember } from '../../lib/types';
+import type {
+  Currency,
+  OpsCost,
+  OpsProject,
+  OpsTask,
+  OpsTaskStep,
+  OpsTeamMember,
+} from '../../lib/types';
 import { formatMoney } from '../../lib/supabase';
 import { callOpsApi } from '../../lib/opsApi';
+import { computeCombinedTotals, convertCurrency } from '../../lib/finance';
 import Calculator from '../Calculator';
 
 interface CostsTabProps {
   project: OpsProject;
+  tasks: OpsTask[];
+  steps: OpsTaskStep[];
   costs: OpsCost[];
   currentUser: OpsTeamMember;
   onRefresh: () => Promise<void>;
 }
 
-export default function CostsTab({ project, costs, currentUser, onRefresh }: CostsTabProps) {
+export default function CostsTab({
+  project,
+  tasks,
+  steps,
+  costs,
+  currentUser,
+  onRefresh,
+}: CostsTabProps) {
   const [showCalc, setShowCalc] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
 
@@ -24,26 +41,32 @@ export default function CostsTab({ project, costs, currentUser, onRefresh }: Cos
   const [notes, setNotes] = useState('');
 
   const rate = Number(project.exchange_rate_php || 58);
-
-  const toProjectCurrency = (c: OpsCost) => {
-    const val = Number(c.amount || 0);
-    if (c.currency === project.default_currency) return val;
-    if (project.default_currency === 'PHP' && c.currency === 'USD') return val * rate;
-    if (project.default_currency === 'USD' && c.currency === 'PHP') return val / rate;
-    return val;
-  };
-
-  const totalEstimated = costs
-    .filter((c) => c.status === 'estimated')
-    .reduce((s, c) => s + toProjectCurrency(c), 0);
-  const totalPaid = costs
-    .filter((c) => c.status === 'paid')
-    .reduce((s, c) => s + toProjectCurrency(c), 0);
-  const grandTotal = totalEstimated + totalPaid;
-
+  const totals = computeCombinedTotals(project, tasks, steps, costs);
   const altCurrency: Currency = project.default_currency === 'PHP' ? 'USD' : 'PHP';
-  const altTotal =
-    project.default_currency === 'PHP' ? grandTotal / rate : grandTotal * rate;
+  const altTotal = convertCurrency(totals.combined, project.default_currency, altCurrency, rate);
+
+  const roadmapPriceItems = [
+    ...tasks
+      .filter((t) => t.fee_estimate != null && Number(t.fee_estimate) > 0)
+      .map((t) => ({
+        kind: 'task' as const,
+        id: t.id,
+        title: t.title,
+        amount: Number(t.fee_estimate),
+        currency: t.fee_currency || project.default_currency,
+        paid: t.price_paid,
+      })),
+    ...steps
+      .filter((st) => st.quote_price != null && Number(st.quote_price) > 0)
+      .map((st) => ({
+        kind: 'step' as const,
+        id: st.id,
+        title: st.title,
+        amount: Number(st.quote_price),
+        currency: st.quote_currency || project.default_currency,
+        paid: st.price_paid,
+      })),
+  ];
 
   const handleUseCalculatedAmount = (val: number) => {
     setAmount(String(val));
@@ -85,16 +108,16 @@ export default function CostsTab({ project, costs, currentUser, onRefresh }: Cos
 
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+      <div className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
         <div className="flex items-start justify-between">
           <div>
-            <div className="text-[12px] font-semibold uppercase tracking-wide text-[#8E8E93]">
-              Total ({project.default_currency})
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93]">
+              Grand Total ({project.default_currency})
             </div>
-            <div className="mt-0.5 text-[28px] font-bold leading-tight tabular-nums text-[#1C1C1E]">
-              {formatMoney(grandTotal, project.default_currency)}
+            <div className="mt-0.5 text-[26px] font-bold leading-tight tabular-nums text-[#1C1C1E]">
+              {formatMoney(totals.combined, project.default_currency)}
             </div>
-            <div className="text-[13px] font-medium tabular-nums text-[#8E8E93]">
+            <div className="text-[12.5px] font-medium tabular-nums text-[#8E8E93]">
               ≈ {formatMoney(altTotal, altCurrency)} (₱{rate} / $1)
             </div>
           </div>
@@ -108,17 +131,17 @@ export default function CostsTab({ project, costs, currentUser, onRefresh }: Cos
           </button>
         </div>
 
-        <div className="mt-3.5 grid grid-cols-2 gap-3 border-t border-black/[0.06] pt-3 text-[13px]">
+        <div className="mt-3 grid grid-cols-2 gap-3 border-t border-black/[0.06] pt-2.5 text-[13px]">
           <div>
-            <div className="text-[#8E8E93]">Estimated</div>
+            <div className="text-[#8E8E93]">Quoted / Estimated</div>
             <div className="font-bold tabular-nums text-[#FF9500]">
-              {formatMoney(totalEstimated, project.default_currency)}
+              {formatMoney(totals.quoted, project.default_currency)}
             </div>
           </div>
           <div>
             <div className="text-[#8E8E93]">Paid</div>
             <div className="font-bold tabular-nums text-[#248A3D]">
-              {formatMoney(totalPaid, project.default_currency)}
+              {formatMoney(totals.paid, project.default_currency)}
             </div>
           </div>
         </div>
@@ -127,7 +150,7 @@ export default function CostsTab({ project, costs, currentUser, onRefresh }: Cos
       <button
         type="button"
         onClick={() => setShowCalc((p) => !p)}
-        className="flex h-11 w-full items-center justify-between rounded-2xl bg-white px-4 text-[14px] font-semibold text-[#1C1C1E] shadow-[0_1px_3px_rgba(0,0,0,0.05)]"
+        className="flex h-11 w-full items-center justify-between rounded-2xl bg-white px-4 text-[14px] font-semibold text-[#1C1C1E] shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
       >
         <span className="flex items-center gap-2">
           <CalcIcon className="h-4 w-4 text-[#FF9500]" />
@@ -145,63 +168,112 @@ export default function CostsTab({ project, costs, currentUser, onRefresh }: Cos
         />
       )}
 
-      <div className="divide-y divide-black/[0.06] overflow-hidden rounded-2xl bg-white shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
-        {costs.length === 0 && (
-          <div className="p-5 text-center text-[14px] text-[#8E8E93]">
-            No costs logged yet.
+      {roadmapPriceItems.length > 0 && (
+        <div>
+          <div className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93]">
+            From Roadmap Lines ({roadmapPriceItems.length})
           </div>
-        )}
-        {costs.map((c) => (
-          <div key={c.id} className="flex items-start justify-between gap-3 p-4">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="truncate text-[15px] font-semibold text-[#1C1C1E]">{c.title}</span>
-                <span className="rounded-md bg-[#F2F2F7] px-1.5 py-0.5 text-[11px] font-medium text-[#8E8E93]">
-                  {c.category}
+          <div className="divide-y divide-black/[0.06] overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
+            {roadmapPriceItems.map((item) => (
+              <div
+                key={`${item.kind}-${item.id}`}
+                className="flex items-center justify-between gap-2 px-3.5 py-2.5"
+              >
+                <span className="truncate text-[14px] font-medium text-[#1C1C1E]">
+                  {item.title}
                 </span>
-              </div>
-              <div className="mt-0.5 text-[17px] font-bold tabular-nums text-[#1C1C1E]">
-                {formatMoney(c.amount, c.currency)}
-              </div>
-              {c.notes && <p className="mt-0.5 text-[13px] text-[#8E8E93]">{c.notes}</p>}
-              {c.status === 'paid' && (
-                <div className="mt-1 text-[12px] font-semibold text-[#248A3D]">
-                  ✓ Paid by {c.paid_by || 'Team'} · {c.paid_date}
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="text-[14px] font-bold tabular-nums text-[#1C1C1E]">
+                    {formatMoney(item.amount, item.currency)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await callOpsApi(item.kind === 'task' ? 'update_task' : 'update_step', {
+                        id: item.id,
+                        price_paid: !item.paid,
+                      });
+                      await onRefresh();
+                    }}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      item.paid
+                        ? 'bg-[#34C759]/15 text-[#248A3D]'
+                        : 'bg-[#FF9500]/15 text-[#C93400]'
+                    }`}
+                  >
+                    {item.paid ? 'Paid' : 'Quoted'}
+                  </button>
                 </div>
-              )}
-            </div>
-
-            <div className="flex flex-col items-end gap-2">
-              <button
-                type="button"
-                onClick={() => handleTogglePaid(c)}
-                className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-[12px] font-semibold ${
-                  c.status === 'paid'
-                    ? 'bg-[#34C759]/15 text-[#248A3D]'
-                    : 'bg-[#FF9500]/15 text-[#C93400]'
-                }`}
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>{c.status === 'paid' ? 'Paid' : 'Mark Paid'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!window.confirm('Delete this cost item?')) return;
-                  await callOpsApi('delete_cost', { id: c.id });
-                  await onRefresh();
-                }}
-                className="p-1 text-[#C7C7CC] hover:text-[#FF3B30]"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
+              </div>
+            ))}
           </div>
-        ))}
+        </div>
+      )}
+
+      <div>
+        <div className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93]">
+          Additional Costs ({costs.length})
+        </div>
+        <div className="divide-y divide-black/[0.06] overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
+          {costs.length === 0 && (
+            <div className="p-4 text-center text-[13px] text-[#8E8E93]">
+              No standalone costs logged yet.
+            </div>
+          )}
+          {costs.map((c) => (
+            <div key={c.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="truncate text-[14.5px] font-semibold text-[#1C1C1E]">
+                    {c.title}
+                  </span>
+                  <span className="rounded bg-[#F2F2F7] px-1.5 py-0.5 text-[10px] font-medium text-[#8E8E93]">
+                    {c.category}
+                  </span>
+                </div>
+                {c.notes && <p className="mt-0.5 text-[12px] text-[#8E8E93]">{c.notes}</p>}
+                {c.status === 'paid' && (
+                  <div className="mt-0.5 text-[11px] font-semibold text-[#248A3D]">
+                    ✓ Paid by {c.paid_by || 'Team'} · {c.paid_date}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="text-[14.5px] font-bold tabular-nums text-[#1C1C1E]">
+                  {formatMoney(c.amount, c.currency)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleTogglePaid(c)}
+                  className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold ${
+                    c.status === 'paid'
+                      ? 'bg-[#34C759]/15 text-[#248A3D]'
+                      : 'bg-[#FF9500]/15 text-[#C93400]'
+                  }`}
+                >
+                  <CheckCircle2 className="h-3 w-3" />
+                  <span>{c.status === 'paid' ? 'Paid' : 'Pay'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!window.confirm('Delete this cost item?')) return;
+                    await callOpsApi('delete_cost', { id: c.id });
+                    await onRefresh();
+                  }}
+                  className="p-1 text-[#C7C7CC] hover:text-[#FF3B30]"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {showAdd && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 sm:items-center sm:p-4">
           <div className="w-full max-w-md rounded-t-[24px] bg-[#F2F2F7] p-5 sm:rounded-[24px] safe-bottom">
             <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
             <div className="mb-4 flex items-center justify-between">

@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import {
   Calculator as CalcIcon,
-  CheckSquare,
   ChevronLeft,
-  FolderOpen,
-  MapPin,
+  MapPinned,
   PenTool,
+  Receipt,
 } from 'lucide-react';
 import type {
   Currency,
@@ -21,13 +20,12 @@ import type {
   OpsWhiteboard,
 } from '../lib/types';
 import { callOpsApi } from '../lib/opsApi';
-import TasksTab from './tabs/TasksTab';
-import DirectoryTab from './tabs/DirectoryTab';
+import RoadmapTab from './tabs/RoadmapTab';
 import CostsTab from './tabs/CostsTab';
 import FilesTab from './tabs/FilesTab';
 import BoardTab from './tabs/BoardTab';
 
-type TabKey = 'tasks' | 'places' | 'costs' | 'files' | 'board';
+type TabKey = 'roadmap' | 'costs' | 'receipts' | 'board';
 
 interface ProjectWorkspaceProps {
   project: OpsProject;
@@ -49,7 +47,6 @@ export default function ProjectWorkspace({
   tasks,
   sections,
   steps,
-  contacts,
   locations,
   costs,
   files,
@@ -58,7 +55,7 @@ export default function ProjectWorkspace({
   onBack,
   onRefresh,
 }: ProjectWorkspaceProps) {
-  const [activeTab, setActiveTab] = useState<TabKey>('tasks');
+  const [activeTab, setActiveTab] = useState<TabKey>('roadmap');
   const [editingHeader, setEditingHeader] = useState(false);
   const [name, setName] = useState(project.name);
   const [subtitle, setSubtitle] = useState(project.subtitle);
@@ -81,10 +78,9 @@ export default function ProjectWorkspace({
   };
 
   const tabs: { key: TabKey; label: string; icon: React.ReactNode }[] = [
-    { key: 'tasks', label: 'Tasks', icon: <CheckSquare className="h-[22px] w-[22px]" /> },
-    { key: 'places', label: 'Places', icon: <MapPin className="h-[22px] w-[22px]" /> },
+    { key: 'roadmap', label: 'Roadmap', icon: <MapPinned className="h-[22px] w-[22px]" /> },
     { key: 'costs', label: 'Costs', icon: <CalcIcon className="h-[22px] w-[22px]" /> },
-    { key: 'files', label: 'Files', icon: <FolderOpen className="h-[22px] w-[22px]" /> },
+    { key: 'receipts', label: 'Receipts', icon: <Receipt className="h-[22px] w-[22px]" /> },
     { key: 'board', label: 'Board', icon: <PenTool className="h-[22px] w-[22px]" /> },
   ];
 
@@ -124,38 +120,35 @@ export default function ProjectWorkspace({
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl px-4 pt-3.5">
-        {activeTab === 'tasks' && (
-          <TasksTab
+      <main className="mx-auto max-w-2xl px-3.5 pt-3">
+        {activeTab === 'roadmap' && (
+          <RoadmapTab
             project={project}
+            locations={locations}
             tasks={tasks}
             sections={sections}
             steps={steps}
+            costs={costs}
+            files={files}
             currentUser={currentUser}
-            onRefresh={onRefresh}
-          />
-        )}
-        {activeTab === 'places' && (
-          <DirectoryTab
-            project={project}
-            permits={tasks.filter((t) => t.category === 'permit')}
-            contacts={contacts}
-            locations={locations}
-            currentUser={currentUser}
+            onOpenReceiptsTab={() => setActiveTab('receipts')}
             onRefresh={onRefresh}
           />
         )}
         {activeTab === 'costs' && (
           <CostsTab
             project={project}
+            tasks={tasks}
+            steps={steps}
             costs={costs}
             currentUser={currentUser}
             onRefresh={onRefresh}
           />
         )}
-        {activeTab === 'files' && (
+        {activeTab === 'receipts' && (
           <FilesTab
             project={project}
+            locations={locations}
             files={files}
             currentUser={currentUser}
             onRefresh={onRefresh}
@@ -172,7 +165,7 @@ export default function ProjectWorkspace({
       </main>
 
       <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-black/[0.08] bg-white/88 backdrop-blur-2xl safe-bottom">
-        <div className="mx-auto grid max-w-2xl grid-cols-5">
+        <div className="mx-auto grid max-w-2xl grid-cols-4">
           {tabs.map((t) => {
             const active = activeTab === t.key;
             return (
@@ -180,7 +173,7 @@ export default function ProjectWorkspace({
                 key={t.key}
                 type="button"
                 onClick={() => setActiveTab(t.key)}
-                className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-semibold transition ${
+                className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[10.5px] font-semibold transition ${
                   active ? 'text-[#007AFF]' : 'text-[#8E8E93]'
                 }`}
               >

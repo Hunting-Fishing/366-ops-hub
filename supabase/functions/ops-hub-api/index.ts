@@ -26,6 +26,18 @@ function toNum(v: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function toNullableNum(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function toNullableUuid(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  const s = String(v).trim();
+  return s ? s : null;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { status: 200, headers: CORS_HEADERS });
@@ -72,7 +84,7 @@ Deno.serve(async (req: Request) => {
         projectsRaw,
         tasksRaw,
         sections,
-        steps,
+        stepsRaw,
         contacts,
         locations,
         costsRaw,
@@ -85,7 +97,7 @@ Deno.serve(async (req: Request) => {
         sql`select * from ops_hub.task_sections order by sort_order, created_at`,
         sql`select * from ops_hub.task_steps order by sort_order, created_at`,
         sql`select * from ops_hub.contacts order by created_at`,
-        sql`select * from ops_hub.locations order by created_at`,
+        sql`select * from ops_hub.locations order by sort_order, created_at`,
         sql`select * from ops_hub.costs order by created_at`,
         sql`select * from ops_hub.files order by created_at desc`,
         sql`select * from ops_hub.whiteboards`,
@@ -97,7 +109,11 @@ Deno.serve(async (req: Request) => {
       }));
       const tasks = tasksRaw.map((row) => ({
         ...row,
-        fee_estimate: row.fee_estimate === null ? null : toNum(row.fee_estimate),
+        fee_estimate: toNullableNum(row.fee_estimate),
+      }));
+      const steps = stepsRaw.map((row) => ({
+        ...row,
+        quote_price: toNullableNum(row.quote_price),
       }));
       const costs = costsRaw.map((row) => ({
         ...row,
@@ -197,10 +213,13 @@ Deno.serve(async (req: Request) => {
 
     if (action === "create_task") {
       const projectId = String(p.project_id ?? "");
-      const fee = p.fee_estimate === null || p.fee_estimate === undefined ? null : toNum(p.fee_estimate);
+      const fee = toNullableNum(p.fee_estimate);
+      const locId = toNullableUuid(p.location_id);
       const [task] = await sql`
         insert into ops_hub.tasks (
-          project_id, title, category, agency, fee_estimate, fee_currency, notes, sort_order
+          project_id, title, category, agency, fee_estimate, fee_currency,
+          location_id, contact_name, contact_phone, contact_email, price_paid,
+          notes, sort_order
         )
         values (
           ${projectId}::uuid,
@@ -209,6 +228,11 @@ Deno.serve(async (req: Request) => {
           ${String(p.agency ?? "")},
           ${fee},
           ${String(p.fee_currency ?? "PHP")},
+          ${locId}::uuid,
+          ${String(p.contact_name ?? "")},
+          ${String(p.contact_phone ?? "")},
+          ${String(p.contact_email ?? "")},
+          ${Boolean(p.price_paid)},
           ${String(p.notes ?? "")},
           ${toNum(p.sort_order, 1)}
         )
@@ -231,23 +255,50 @@ Deno.serve(async (req: Request) => {
       const id = String(p.id ?? "");
       if (!id) return jsonResponse({ error: "missing_id" }, 400);
 
-      if (typeof p.notes === "string" && p.is_completed === undefined && p.status === undefined) {
-        const [updated] = await sql`
-          update ops_hub.tasks
-          set notes = ${p.notes}, updated_at = now()
-          where id = ${id}::uuid
-          returning *
-        `;
-        return jsonResponse({ task: updated });
-      }
+      const existingRows = await sql`
+        select * from ops_hub.tasks where id = ${id}::uuid limit 1
+      `;
+      const cur = existingRows[0];
+      if (!cur) return jsonResponse({ error: "not_found" }, 404);
+
+      const nextTitle = "title" in p ? String(p.title ?? cur.title) : cur.title;
+      const nextCategory = "category" in p ? String(p.category ?? cur.category) : cur.category;
+      const nextStatus = "status" in p ? String(p.status ?? cur.status) : cur.status;
+      const nextAgency = "agency" in p ? String(p.agency ?? "") : cur.agency;
+      const nextLocationId = "location_id" in p ? toNullableUuid(p.location_id) : cur.location_id;
+      const nextContactName = "contact_name" in p ? String(p.contact_name ?? "") : cur.contact_name;
+      const nextContactPhone = "contact_phone" in p ? String(p.contact_phone ?? "") : cur.contact_phone;
+      const nextContactEmail = "contact_email" in p ? String(p.contact_email ?? "") : cur.contact_email;
+      const nextFee = "fee_estimate" in p ? toNullableNum(p.fee_estimate) : toNullableNum(cur.fee_estimate);
+      const nextFeeCurrency = "fee_currency" in p ? String(p.fee_currency ?? cur.fee_currency) : cur.fee_currency;
+      const nextPricePaid = "price_paid" in p ? Boolean(p.price_paid) : Boolean(cur.price_paid);
+      const nextCompleted = "is_completed" in p ? Boolean(p.is_completed) : Boolean(cur.is_completed);
+      const nextCompletedBy = "completed_by" in p
+        ? (p.completed_by === null ? null : String(p.completed_by))
+        : cur.completed_by;
+      const nextCompletedAt = "completed_at" in p
+        ? (p.completed_at === null ? null : String(p.completed_at))
+        : cur.completed_at;
+      const nextNotes = "notes" in p ? String(p.notes ?? "") : cur.notes;
 
       const [updated] = await sql`
         update ops_hub.tasks
         set
-          is_completed = ${Boolean(p.is_completed)},
-          status = ${String(p.status ?? (p.is_completed ? "done" : "open"))},
-          completed_by = ${p.completed_by === null || p.completed_by === undefined ? null : String(p.completed_by)},
-          completed_at = ${p.completed_at === null || p.completed_at === undefined ? null : String(p.completed_at)},
+          title = ${nextTitle},
+          category = ${nextCategory},
+          status = ${nextStatus},
+          agency = ${nextAgency},
+          location_id = ${nextLocationId}::uuid,
+          contact_name = ${nextContactName},
+          contact_phone = ${nextContactPhone},
+          contact_email = ${nextContactEmail},
+          fee_estimate = ${nextFee},
+          fee_currency = ${nextFeeCurrency},
+          price_paid = ${nextPricePaid},
+          is_completed = ${nextCompleted},
+          completed_by = ${nextCompletedBy},
+          completed_at = ${nextCompletedAt},
+          notes = ${nextNotes},
           updated_at = now()
         where id = ${id}::uuid
         returning *
@@ -275,12 +326,26 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "create_step") {
+      const locId = toNullableUuid(p.location_id);
+      const quotePrice = toNullableNum(p.quote_price);
       const [step] = await sql`
-        insert into ops_hub.task_steps (section_id, project_id, title, sort_order)
+        insert into ops_hub.task_steps (
+          section_id, project_id, title, location_id,
+          contact_name, contact_phone, contact_email,
+          quote_price, quote_currency, price_paid, notes, sort_order
+        )
         values (
           ${String(p.section_id ?? "")}::uuid,
           ${String(p.project_id ?? "")}::uuid,
           ${String(p.title ?? "")},
+          ${locId}::uuid,
+          ${String(p.contact_name ?? "")},
+          ${String(p.contact_phone ?? "")},
+          ${String(p.contact_email ?? "")},
+          ${quotePrice},
+          ${String(p.quote_currency ?? "PHP")},
+          ${Boolean(p.price_paid)},
+          ${String(p.notes ?? "")},
           ${toNum(p.sort_order, 1)}
         )
         returning *
@@ -289,16 +354,56 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "update_step") {
+      const id = String(p.id ?? "");
+      if (!id) return jsonResponse({ error: "missing_id" }, 400);
+
+      const existingRows = await sql`
+        select * from ops_hub.task_steps where id = ${id}::uuid limit 1
+      `;
+      const cur = existingRows[0];
+      if (!cur) return jsonResponse({ error: "not_found" }, 404);
+
+      const nextTitle = "title" in p ? String(p.title ?? cur.title) : cur.title;
+      const nextLocationId = "location_id" in p ? toNullableUuid(p.location_id) : cur.location_id;
+      const nextContactName = "contact_name" in p ? String(p.contact_name ?? "") : cur.contact_name;
+      const nextContactPhone = "contact_phone" in p ? String(p.contact_phone ?? "") : cur.contact_phone;
+      const nextContactEmail = "contact_email" in p ? String(p.contact_email ?? "") : cur.contact_email;
+      const nextQuotePrice = "quote_price" in p ? toNullableNum(p.quote_price) : toNullableNum(cur.quote_price);
+      const nextQuoteCurrency = "quote_currency" in p ? String(p.quote_currency ?? cur.quote_currency) : cur.quote_currency;
+      const nextPricePaid = "price_paid" in p ? Boolean(p.price_paid) : Boolean(cur.price_paid);
+      const nextCompleted = "is_completed" in p ? Boolean(p.is_completed) : Boolean(cur.is_completed);
+      const nextCompletedBy = "completed_by" in p
+        ? (p.completed_by === null ? null : String(p.completed_by))
+        : cur.completed_by;
+      const nextCompletedAt = "completed_at" in p
+        ? (p.completed_at === null ? null : String(p.completed_at))
+        : cur.completed_at;
+      const nextNotes = "notes" in p ? String(p.notes ?? "") : cur.notes;
+
       const [updated] = await sql`
         update ops_hub.task_steps
         set
-          is_completed = ${Boolean(p.is_completed)},
-          completed_by = ${p.completed_by === null || p.completed_by === undefined ? null : String(p.completed_by)},
-          completed_at = ${p.completed_at === null || p.completed_at === undefined ? null : String(p.completed_at)}
-        where id = ${String(p.id ?? "")}::uuid
+          title = ${nextTitle},
+          location_id = ${nextLocationId}::uuid,
+          contact_name = ${nextContactName},
+          contact_phone = ${nextContactPhone},
+          contact_email = ${nextContactEmail},
+          quote_price = ${nextQuotePrice},
+          quote_currency = ${nextQuoteCurrency},
+          price_paid = ${nextPricePaid},
+          is_completed = ${nextCompleted},
+          completed_by = ${nextCompletedBy},
+          completed_at = ${nextCompletedAt},
+          notes = ${nextNotes}
+        where id = ${id}::uuid
         returning *
       `;
       return jsonResponse({ step: updated });
+    }
+
+    if (action === "delete_step") {
+      await sql`delete from ops_hub.task_steps where id = ${String(p.id ?? "")}::uuid`;
+      return jsonResponse({ ok: true });
     }
 
     if (action === "create_contact") {
@@ -327,17 +432,45 @@ Deno.serve(async (req: Request) => {
         ? p.open_days.map((d) => String(d))
         : ["Mon", "Tue", "Wed", "Thu", "Fri"];
       const [location] = await sql`
-        insert into ops_hub.locations (project_id, name, address, maps_url, open_days, open_hours, phone, notes)
+        insert into ops_hub.locations (
+          project_id, name, city, address, maps_url, open_days, open_hours, phone, notes, sort_order
+        )
         values (
           ${String(p.project_id ?? "")}::uuid,
           ${String(p.name ?? "")},
+          ${String(p.city ?? "")},
           ${String(p.address ?? "")},
           ${String(p.maps_url ?? "")},
           ${openDays},
           ${String(p.open_hours ?? "8:00 AM - 5:00 PM")},
           ${String(p.phone ?? "")},
-          ${String(p.notes ?? "")}
+          ${String(p.notes ?? "")},
+          ${toNum(p.sort_order, 1)}
         )
+        returning *
+      `;
+      return jsonResponse({ location });
+    }
+
+    if (action === "update_location") {
+      const id = String(p.id ?? "");
+      if (!id) return jsonResponse({ error: "missing_id" }, 400);
+      const openDays = Array.isArray(p.open_days)
+        ? p.open_days.map((d) => String(d))
+        : ["Mon", "Tue", "Wed", "Thu", "Fri"];
+      const [location] = await sql`
+        update ops_hub.locations
+        set
+          name = ${String(p.name ?? "")},
+          city = ${String(p.city ?? "")},
+          address = ${String(p.address ?? "")},
+          maps_url = ${String(p.maps_url ?? "")},
+          open_days = ${openDays},
+          open_hours = ${String(p.open_hours ?? "8:00 AM - 5:00 PM")},
+          phone = ${String(p.phone ?? "")},
+          notes = ${String(p.notes ?? "")},
+          sort_order = ${toNum(p.sort_order, 1)}
+        where id = ${id}::uuid
         returning *
       `;
       return jsonResponse({ location });
@@ -387,7 +520,10 @@ Deno.serve(async (req: Request) => {
 
     if (action === "create_file") {
       const [file] = await sql`
-        insert into ops_hub.files (project_id, file_name, storage_path, file_type, mime_type, size_bytes, uploaded_by, notes)
+        insert into ops_hub.files (
+          project_id, file_name, storage_path, file_type, mime_type, size_bytes,
+          uploaded_by, notes, location_id, task_id, step_id, doc_tag
+        )
         values (
           ${String(p.project_id ?? "")}::uuid,
           ${String(p.file_name ?? "")},
@@ -396,7 +532,11 @@ Deno.serve(async (req: Request) => {
           ${String(p.mime_type ?? "")},
           ${toNum(p.size_bytes, 0)},
           ${String(p.uploaded_by ?? caller.display_name)},
-          ${String(p.notes ?? "")}
+          ${String(p.notes ?? "")},
+          ${toNullableUuid(p.location_id)}::uuid,
+          ${toNullableUuid(p.task_id)}::uuid,
+          ${toNullableUuid(p.step_id)}::uuid,
+          ${String(p.doc_tag ?? "receipt")}
         )
         returning *
       `;

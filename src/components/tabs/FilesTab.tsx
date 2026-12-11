@@ -1,17 +1,29 @@
 import { useEffect, useState } from 'react';
 import { Camera, ExternalLink, FileText, Trash2, Upload, X } from 'lucide-react';
-import type { OpsFile, OpsProject, OpsTeamMember } from '../../lib/types';
+import type { DocTag, OpsFile, OpsLocation, OpsProject, OpsTeamMember } from '../../lib/types';
 import { formatShortDate, OPS_BUCKET, supabase } from '../../lib/supabase';
 import { callOpsApi } from '../../lib/opsApi';
 
 interface FilesTabProps {
   project: OpsProject;
+  locations: OpsLocation[];
   files: OpsFile[];
   currentUser: OpsTeamMember;
   onRefresh: () => Promise<void>;
 }
 
-export default function FilesTab({ project, files, currentUser, onRefresh }: FilesTabProps) {
+type TagFilter = 'all' | 'receipt' | 'quote' | 'document';
+
+export default function FilesTab({
+  project,
+  locations,
+  files,
+  currentUser,
+  onRefresh,
+}: FilesTabProps) {
+  const [filter, setFilter] = useState<TagFilter>('all');
+  const [uploadTag, setUploadTag] = useState<DocTag>('receipt');
+  const [locationId, setLocationId] = useState<string>('');
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(false);
   const [noteInput, setNoteInput] = useState('');
@@ -65,6 +77,8 @@ export default function FilesTab({ project, files, currentUser, onRefresh }: Fil
     try {
       await callOpsApi('create_file', {
         project_id: project.id,
+        location_id: locationId || null,
+        doc_tag: uploadTag,
         file_name: file.name,
         storage_path: storagePath,
         file_type: fileType,
@@ -88,22 +102,80 @@ export default function FilesTab({ project, files, currentUser, onRefresh }: Fil
     await onRefresh();
   };
 
-  const photos = files.filter((f) => f.file_type === 'photo');
-  const docs = files.filter((f) => f.file_type === 'document');
+  const locNameById = new Map(locations.map((l) => [l.id, l.name]));
+
+  const filtered = files.filter((f) => {
+    if (filter === 'all') return true;
+    if (filter === 'receipt') return f.doc_tag === 'receipt';
+    if (filter === 'quote') return f.doc_tag === 'quote';
+    return f.file_type === 'document' || f.doc_tag === 'permit' || f.doc_tag === 'document';
+  });
+
+  const photos = filtered.filter((f) => f.file_type === 'photo');
+  const docs = filtered.filter((f) => f.file_type === 'document');
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+    <div className="space-y-3.5">
+      <div className="grid grid-cols-4 gap-0.5 rounded-[10px] bg-[#767680]/15 p-0.5 text-[12px] font-semibold">
+        {(
+          [
+            ['all', 'All'],
+            ['receipt', 'Receipts'],
+            ['quote', 'Quotes'],
+            ['document', 'Docs'],
+          ] as [TagFilter, string][]
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setFilter(key)}
+            className={`h-8 rounded-[8px] transition ${
+              filter === key ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#3C3C43]/70'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="space-y-2.5 rounded-2xl bg-white p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
+        <div className="grid grid-cols-2 gap-2">
+          <select
+            value={uploadTag}
+            onChange={(e) => setUploadTag(e.target.value as DocTag)}
+            className="h-10 rounded-xl bg-[#F2F2F7] px-3 text-[14px] font-medium outline-none"
+          >
+            <option value="receipt">Tag: Receipt</option>
+            <option value="quote">Tag: Quote</option>
+            <option value="permit">Tag: Permit</option>
+            <option value="photo">Tag: Site Photo</option>
+            <option value="document">Tag: Document</option>
+          </select>
+          <select
+            value={locationId}
+            onChange={(e) => setLocationId(e.target.value)}
+            className="h-10 rounded-xl bg-[#F2F2F7] px-3 text-[14px] font-medium outline-none"
+          >
+            <option value="">All / General</option>
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <input
           value={noteInput}
           onChange={(e) => setNoteInput(e.target.value)}
-          placeholder="Optional caption before uploading..."
-          className="mb-3 h-11 w-full rounded-xl bg-[#F2F2F7] px-3.5 text-[16px] outline-none placeholder:text-[#8E8E93]"
+          placeholder="Caption (e.g. NWRB OR #12345, Rig Quote)..."
+          className="h-11 w-full rounded-xl bg-[#F2F2F7] px-3.5 text-[16px] outline-none placeholder:text-[#8E8E93]"
         />
+
         <div className="grid grid-cols-2 gap-2.5">
           <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#007AFF] text-[14px] font-semibold text-white active:opacity-80">
             <Camera className="h-4 w-4" />
-            <span>{uploading ? 'Uploading...' : 'Add Photo'}</span>
+            <span>{uploading ? 'Uploading...' : 'Snap Photo'}</span>
             <input
               type="file"
               accept="image/*"
@@ -114,7 +186,7 @@ export default function FilesTab({ project, files, currentUser, onRefresh }: Fil
           </label>
           <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#F2F2F7] text-[14px] font-semibold text-[#007AFF] active:opacity-80">
             <Upload className="h-4 w-4" />
-            <span>{uploading ? 'Uploading...' : 'Upload Doc'}</span>
+            <span>{uploading ? 'Uploading...' : 'Upload File'}</span>
             <input
               type="file"
               accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp"
@@ -125,28 +197,29 @@ export default function FilesTab({ project, files, currentUser, onRefresh }: Fil
           </label>
         </div>
         {error && (
-          <div className="mt-2.5 rounded-xl bg-[#FF3B30]/10 px-3 py-2 text-[13px] text-[#D70015]">
+          <div className="rounded-xl bg-[#FF3B30]/10 px-3 py-2 text-[13px] text-[#D70015]">
             {error}
           </div>
         )}
       </div>
 
       <div>
-        <h3 className="mb-2 px-1 text-[12px] font-semibold uppercase tracking-wide text-[#8E8E93]">
-          Photos ({photos.length})
+        <h3 className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93]">
+          Photos &amp; Receipt Images ({photos.length})
         </h3>
         {photos.length === 0 ? (
-          <div className="rounded-2xl bg-white p-4 text-center text-[13px] text-[#8E8E93] shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
-            No site or equipment photos yet.
+          <div className="rounded-2xl bg-white p-4 text-center text-[13px] text-[#8E8E93] shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
+            No photos in this filter yet.
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2.5">
             {photos.map((p) => {
               const url = signedUrls[p.id];
+              const locName = p.location_id ? locNameById.get(p.location_id) : null;
               return (
                 <div
                   key={p.id}
-                  className="overflow-hidden rounded-2xl bg-white shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
+                  className="overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
                 >
                   <button
                     type="button"
@@ -166,8 +239,9 @@ export default function FilesTab({ project, files, currentUser, onRefresh }: Fil
                       <div className="truncate text-[12px] font-semibold text-[#1C1C1E]">
                         {p.notes || p.file_name}
                       </div>
-                      <div className="text-[11px] text-[#8E8E93]">
-                        {p.uploaded_by} · {formatShortDate(p.created_at)}
+                      <div className="truncate text-[10.5px] text-[#8E8E93]">
+                        {p.doc_tag}
+                        {locName ? ` · ${locName}` : ''} · {formatShortDate(p.created_at)}
                       </div>
                     </div>
                     <button
@@ -186,17 +260,18 @@ export default function FilesTab({ project, files, currentUser, onRefresh }: Fil
       </div>
 
       <div>
-        <h3 className="mb-2 px-1 text-[12px] font-semibold uppercase tracking-wide text-[#8E8E93]">
-          Documents ({docs.length})
+        <h3 className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93]">
+          PDFs &amp; Documents ({docs.length})
         </h3>
         {docs.length === 0 ? (
-          <div className="rounded-2xl bg-white p-4 text-center text-[13px] text-[#8E8E93] shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
-            No permit PDFs or documents uploaded yet.
+          <div className="rounded-2xl bg-white p-4 text-center text-[13px] text-[#8E8E93] shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
+            No PDFs or spreadsheets in this filter yet.
           </div>
         ) : (
-          <div className="divide-y divide-black/[0.06] overflow-hidden rounded-2xl bg-white shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+          <div className="divide-y divide-black/[0.06] overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
             {docs.map((d) => {
               const url = signedUrls[d.id];
+              const locName = d.location_id ? locNameById.get(d.location_id) : null;
               return (
                 <div key={d.id} className="flex items-center justify-between gap-3 p-3.5">
                   <div className="flex min-w-0 items-center gap-3">
@@ -207,9 +282,10 @@ export default function FilesTab({ project, files, currentUser, onRefresh }: Fil
                       <div className="truncate text-[14px] font-semibold text-[#1C1C1E]">
                         {d.file_name}
                       </div>
-                      <div className="text-[12px] text-[#8E8E93]">
-                        {d.notes ? `${d.notes} · ` : ''}
-                        {d.uploaded_by} · {formatShortDate(d.created_at)}
+                      <div className="truncate text-[11.5px] text-[#8E8E93]">
+                        {d.doc_tag}
+                        {locName ? ` · ${locName}` : ''}
+                        {d.notes ? ` · ${d.notes}` : ''} · {formatShortDate(d.created_at)}
                       </div>
                     </div>
                   </div>

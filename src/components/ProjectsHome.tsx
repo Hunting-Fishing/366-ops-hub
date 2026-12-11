@@ -21,6 +21,7 @@ import type {
 } from '../lib/types';
 import { formatMoney, supabase } from '../lib/supabase';
 import { callOpsApi } from '../lib/opsApi';
+import { computeCombinedTotals } from '../lib/finance';
 import { downloadMasterExcel } from '../lib/excelExport';
 import InstallAppBanner from './InstallAppBanner';
 
@@ -69,12 +70,24 @@ export default function ProjectsHome({
 
   const openTaskCount = tasks.filter((t) => !t.is_completed).length;
   const activePermitCount = tasks.filter((t) => t.category === 'permit' && !t.is_completed).length;
-  const totalPhp = costs
-    .filter((c) => c.currency === 'PHP')
-    .reduce((sum, c) => sum + Number(c.amount || 0), 0);
-  const totalUsd = costs
-    .filter((c) => c.currency === 'USD')
-    .reduce((sum, c) => sum + Number(c.amount || 0), 0);
+  const totalPhp = projects.reduce((sum, p) => {
+    const t = computeCombinedTotals(
+      p,
+      tasks.filter((x) => x.project_id === p.id),
+      steps.filter((x) => x.project_id === p.id),
+      costs.filter((x) => x.project_id === p.id)
+    );
+    return sum + (p.default_currency === 'PHP' ? t.combined : 0);
+  }, 0);
+  const totalUsd = projects.reduce((sum, p) => {
+    const t = computeCombinedTotals(
+      p,
+      tasks.filter((x) => x.project_id === p.id),
+      steps.filter((x) => x.project_id === p.id),
+      costs.filter((x) => x.project_id === p.id)
+    );
+    return sum + (p.default_currency === 'USD' ? t.combined : 0);
+  }, 0);
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -214,9 +227,8 @@ export default function ProjectsHome({
               const totalCount = pTasks.length;
               const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
               const pCosts = costs.filter((c) => c.project_id === project.id);
-              const pTotal = pCosts
-                .filter((c) => c.currency === project.default_currency)
-                .reduce((s, c) => s + Number(c.amount || 0), 0);
+              const pSteps = steps.filter((s) => s.project_id === project.id);
+              const pTotal = computeCombinedTotals(project, pTasks, pSteps, pCosts).combined;
 
               return (
                 <button
