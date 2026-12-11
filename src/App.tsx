@@ -57,10 +57,24 @@ export default function App() {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session ?? null);
       setAuthReady(true);
+      if (
+        data.session &&
+        (window.location.search.includes('code=') ||
+          window.location.hash.includes('access_token='))
+      ) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession ?? null);
       setAuthReady(true);
+      if (
+        nextSession &&
+        (window.location.search.includes('code=') ||
+          window.location.hash.includes('access_token='))
+      ) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
     });
     return () => sub.subscription.unsubscribe();
   }, []);
