@@ -30,7 +30,8 @@ import type {
 import { formatMoney, formatShortDate, OPS_BUCKET, supabase } from '../../lib/supabase';
 import { callOpsApi } from '../../lib/opsApi';
 import { computeCombinedTotals, convertCurrency } from '../../lib/finance';
-import { formatCalendarDateBadge } from '../../lib/calendar';
+import { formatCalendarDateBadge, normalizeDateKey } from '../../lib/calendar';
+import { DatePickerPopup, formatReadableDate, type CalendarDotItem } from '../MobileCalendar';
 import ItemDetailSheet, { type LineTarget } from '../ItemDetailSheet';
 
 interface RoadmapTabProps {
@@ -64,6 +65,9 @@ export default function RoadmapTab({
   const [expandedTasks, setExpandedTasks] = useState<Record<string, boolean>>({});
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [detailTarget, setDetailTarget] = useState<LineTarget | null>(null);
+  const [quickScheduleTarget, setQuickScheduleTarget] = useState<LineTarget | null>(null);
+  const [quickSavingDate, setQuickSavingDate] = useState(false);
+  const [addTaskDatePickerOpen, setAddTaskDatePickerOpen] = useState(false);
   const [showQuickReceipts, setShowQuickReceipts] = useState(false);
 
   // Multi-select bulk delete mode
@@ -114,6 +118,26 @@ export default function RoadmapTab({
   const [quickUploading, setQuickUploading] = useState(false);
 
   const orderedLocations = [...locations].sort((a, b) => a.sort_order - b.sort_order);
+  const calendarDots: CalendarDotItem[] = [
+    ...tasks
+      .filter((t) => Boolean(normalizeDateKey(t.due_date)))
+      .map((t) => ({
+        id: `t-${t.id}`,
+        date: normalizeDateKey(t.due_date),
+        color: t.is_completed ? '#34C759' : t.category === 'permit' ? '#FF9500' : '#007AFF',
+        title: t.title,
+        isCompleted: t.is_completed,
+      })),
+    ...steps
+      .filter((s) => Boolean(normalizeDateKey(s.due_date)))
+      .map((s) => ({
+        id: `s-${s.id}`,
+        date: normalizeDateKey(s.due_date),
+        color: s.is_completed ? '#34C759' : '#007AFF',
+        title: s.title,
+        isCompleted: s.is_completed,
+      })),
+  ];
   const totals = computeCombinedTotals(project, tasks, steps, costs);
   const altCurrency: Currency = project.default_currency === 'PHP' ? 'USD' : 'PHP';
   const altTotal = convertCurrency(
@@ -677,6 +701,20 @@ export default function RoadmapTab({
 
                       <button
                         type="button"
+                        onClick={() => setQuickScheduleTarget({ kind: 'task', item: task })}
+                        aria-label="Schedule on calendar"
+                        title="Schedule on calendar"
+                        className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                          normalizeDateKey(task.due_date)
+                            ? 'bg-[#007AFF]/12 text-[#007AFF]'
+                            : 'text-[#8E8E93] active:bg-[#007AFF]/10'
+                        }`}
+                      >
+                        <Calendar className="h-[15px] w-[15px]" />
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => setDetailTarget({ kind: 'task', item: task })}
                         aria-label="Open side note and details"
                         className="flex h-7 w-7 items-center justify-center rounded-full text-[#007AFF] active:bg-[#007AFF]/10"
@@ -879,6 +917,24 @@ export default function RoadmapTab({
                                                 st.quote_currency || project.default_currency
                                               )
                                             : '+$'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setQuickScheduleTarget({
+                                              kind: 'step',
+                                              item: st,
+                                              parentTask: task,
+                                            })
+                                          }
+                                          aria-label="Schedule step on calendar"
+                                          className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                                            normalizeDateKey(st.due_date)
+                                              ? 'bg-[#007AFF]/12 text-[#007AFF]'
+                                              : 'text-[#8E8E93]'
+                                          }`}
+                                        >
+                                          <Calendar className="h-3.5 w-3.5" />
                                         </button>
                                         <button
                                           type="button"
@@ -1410,15 +1466,21 @@ export default function RoadmapTab({
                     className="h-11 px-4 text-[16px] outline-none"
                   />
                 </div>
-                <label className="flex items-center justify-between border-b border-black/[0.06] px-4 py-2">
+                <button
+                  type="button"
+                  onClick={() => setAddTaskDatePickerOpen(true)}
+                  className="flex h-11 w-full items-center justify-between border-b border-black/[0.06] px-4 text-left"
+                >
                   <span className="text-[14px] text-[#8E8E93]">Due / Visit Date</span>
-                  <input
-                    type="date"
-                    value={tDueDate}
-                    onChange={(e) => setTDueDate(e.target.value)}
-                    className="bg-transparent text-[16px] outline-none"
-                  />
-                </label>
+                  <span
+                    className={`flex items-center gap-1.5 text-[14px] font-semibold ${
+                      tDueDate ? 'text-[#007AFF]' : 'text-[#8E8E93]'
+                    }`}
+                  >
+                    <Calendar className="h-4 w-4" />
+                    <span>{tDueDate ? formatReadableDate(tDueDate) : 'Pick on calendar...'}</span>
+                  </span>
+                </button>
                 <textarea
                   rows={2}
                   value={tNotes}
@@ -1548,6 +1610,80 @@ export default function RoadmapTab({
           </div>
         </div>
       )}
+
+      {quickScheduleTarget && (
+        <DatePickerPopup
+          open={true}
+          title={quickScheduleTarget.item.title}
+          subtitle={
+            quickScheduleTarget.kind === 'task'
+              ? 'Schedule task / permit date'
+              : `Step of ${quickScheduleTarget.parentTask.title}`
+          }
+          initialDate={normalizeDateKey(quickScheduleTarget.item.due_date)}
+          initialTime={quickScheduleTarget.item.due_time || ''}
+          events={calendarDots}
+          saving={quickSavingDate}
+          calEventBuilder={(date, time) => {
+            const loc = locations.find((l) => l.id === quickScheduleTarget.item.location_id);
+            const locText = loc
+              ? `${loc.name}${loc.city ? ` (${loc.city})` : ''}`
+              : project.country_region;
+            return {
+              id: quickScheduleTarget.item.id,
+              title: quickScheduleTarget.item.title,
+              date,
+              time,
+              projectName: project.name,
+              location: locText,
+              categoryLabel:
+                quickScheduleTarget.kind === 'task'
+                  ? quickScheduleTarget.item.category === 'permit'
+                    ? 'Permit / Filing'
+                    : 'To-Do Task'
+                  : `Step of ${quickScheduleTarget.parentTask.title}`,
+              details: quickScheduleTarget.item.notes,
+            };
+          }}
+          onClose={() => setQuickScheduleTarget(null)}
+          onSave={async (date, time) => {
+            setQuickSavingDate(true);
+            try {
+              if (quickScheduleTarget.kind === 'task') {
+                await callOpsApi('update_task', {
+                  id: quickScheduleTarget.item.id,
+                  due_date: date || null,
+                  due_time: time.trim(),
+                });
+              } else {
+                await callOpsApi('update_step', {
+                  id: quickScheduleTarget.item.id,
+                  due_date: date || null,
+                  due_time: time.trim(),
+                });
+              }
+              setQuickScheduleTarget(null);
+              await onRefresh();
+            } finally {
+              setQuickSavingDate(false);
+            }
+          }}
+        />
+      )}
+
+      <DatePickerPopup
+        open={addTaskDatePickerOpen}
+        title="Due / Visit Date"
+        subtitle={tTitle.trim() || project.name}
+        initialDate={tDueDate}
+        showTime={false}
+        events={calendarDots}
+        onClose={() => setAddTaskDatePickerOpen(false)}
+        onSave={(date) => {
+          setTDueDate(date);
+          setAddTaskDatePickerOpen(false);
+        }}
+      />
     </div>
   );
 }

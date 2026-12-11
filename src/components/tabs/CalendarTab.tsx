@@ -3,11 +3,10 @@ import {
   Bell,
   Calendar as CalendarIcon,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Info,
   MapPin,
   Plus,
+  Target,
 } from 'lucide-react';
 import type {
   OpsFile,
@@ -27,6 +26,12 @@ import {
   normalizeDateKey,
   type CalendarEventInput,
 } from '../../lib/calendar';
+import {
+  DatePickerPopup,
+  formatReadableDate,
+  MonthYearCalendarGrid,
+  type CalendarDotItem,
+} from '../MobileCalendar';
 import ItemDetailSheet, { type LineTarget } from '../ItemDetailSheet';
 
 interface CalendarTabProps {
@@ -50,6 +55,7 @@ type ScheduledEntry =
       subtitle: string;
       locationText: string;
       isCompleted: boolean;
+      color: string;
       calEvent: CalendarEventInput;
     }
   | {
@@ -61,6 +67,7 @@ type ScheduledEntry =
       subtitle: string;
       locationText: string;
       isCompleted: boolean;
+      color: string;
       task: OpsTask;
       calEvent: CalendarEventInput;
     }
@@ -73,6 +80,7 @@ type ScheduledEntry =
       subtitle: string;
       locationText: string;
       isCompleted: boolean;
+      color: string;
       step: OpsTaskStep;
       parentTask: OpsTask;
       calEvent: CalendarEventInput;
@@ -80,11 +88,6 @@ type ScheduledEntry =
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
-}
-
-function toMonthKey(year: number, month0: number): { year: number; month0: number } {
-  const dt = new Date(year, month0, 1);
-  return { year: dt.getFullYear(), month0: dt.getMonth() };
 }
 
 export default function CalendarTab({
@@ -98,28 +101,27 @@ export default function CalendarTab({
   onRefresh,
 }: CalendarTabProps) {
   const now = new Date();
-  const [viewYear, setViewYear] = useState(now.getFullYear());
-  const [viewMonth0, setViewMonth0] = useState(now.getMonth());
-  const [selectedDay, setSelectedDay] = useState<string>('');
-  const [filterMode, setFilterMode] = useState<'upcoming' | 'all' | 'month'>('upcoming');
+  const todayYmd = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+
+  const [selectedDay, setSelectedDay] = useState<string>(todayYmd);
+  const [filterMode, setFilterMode] = useState<'day' | 'upcoming' | 'all'>('day');
   const [detailTarget, setDetailTarget] = useState<LineTarget | null>(null);
 
-  // Target Date quick editor
-  const [targetDateDraft, setTargetDateDraft] = useState(normalizeDateKey(project.target_date));
+  // Target Date popup picker
+  const [targetPickerOpen, setTargetPickerOpen] = useState(false);
   const [savingTargetDate, setSavingTargetDate] = useState(false);
 
-  // Schedule modal state
+  // Schedule on Day modal
   const [schedModalOpen, setSchedModalOpen] = useState(false);
-  const [schedMode, setSchedMode] = useState<'existing' | 'new'>('existing');
+  const [schedMode, setSchedMode] = useState<'new' | 'existing'>('new');
   const [existingPickKey, setExistingPickKey] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [newCategory, setNewCategory] = useState<TaskCategory>('permit');
   const [newLocId, setNewLocId] = useState('');
-  const [schedDate, setSchedDate] = useState(
-    `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`
-  );
+  const [schedDate, setSchedDate] = useState(todayYmd);
   const [schedTime, setSchedTime] = useState('');
   const [savingSched, setSavingSched] = useState(false);
+  const [schedDatePickerOpen, setSchedDatePickerOpen] = useState(false);
 
   const locMap = useMemo(() => {
     const map = new Map<string, OpsLocation>();
@@ -152,6 +154,7 @@ export default function CalendarTab({
         subtitle: project.subtitle || project.country_region || 'Project Milestone',
         locationText: project.country_region,
         isCompleted: false,
+        color: '#5856D6',
         calEvent: {
           id: `project-${project.id}`,
           title: `${project.name} Target Date`,
@@ -180,6 +183,7 @@ export default function CalendarTab({
         subtitle: t.category === 'permit' ? 'Permit / Filing' : 'To-Do Line',
         locationText: loc ? loc.name : '',
         isCompleted: t.is_completed,
+        color: t.is_completed ? '#34C759' : t.category === 'permit' ? '#FF9500' : '#007AFF',
         task: t,
         calEvent: {
           id: t.id,
@@ -220,6 +224,7 @@ export default function CalendarTab({
         subtitle: `${parentTask.title}${sec ? ` · ${sec.title}` : ''}`,
         locationText: loc ? loc.name : '',
         isCompleted: st.is_completed,
+        color: st.is_completed ? '#34C759' : '#007AFF',
         step: st,
         parentTask,
         calEvent: {
@@ -248,58 +253,27 @@ export default function CalendarTab({
     return list;
   }, [project, tasks, steps, locMap, sectionMap, taskMap]);
 
-  const eventsByDay = useMemo(() => {
-    const map = new Map<string, ScheduledEntry[]>();
-    for (const ev of allEntries) {
-      const arr = map.get(ev.date) || [];
-      arr.push(ev);
-      map.set(ev.date, arr);
-    }
-    return map;
-  }, [allEntries]);
-
-  const todayYmd = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-  const viewMonthPrefix = `${viewYear}-${pad2(viewMonth0 + 1)}`;
+  const calendarDots = useMemo<CalendarDotItem[]>(
+    () =>
+      allEntries.map((ev) => ({
+        id: ev.uid,
+        date: ev.date,
+        color: ev.color,
+        title: ev.title,
+        isCompleted: ev.isCompleted,
+      })),
+    [allEntries]
+  );
 
   const visibleEntries = useMemo(() => {
-    if (selectedDay) {
-      return eventsByDay.get(selectedDay) || [];
-    }
-    if (filterMode === 'month') {
-      return allEntries.filter((e) => e.date.startsWith(viewMonthPrefix));
+    if (filterMode === 'day') {
+      return allEntries.filter((e) => e.date === selectedDay);
     }
     if (filterMode === 'upcoming') {
       return allEntries.filter((e) => !e.isCompleted || e.date >= todayYmd);
     }
     return allEntries;
-  }, [allEntries, eventsByDay, selectedDay, filterMode, viewMonthPrefix, todayYmd]);
-
-  // Month grid math
-  const firstWeekday = new Date(viewYear, viewMonth0, 1).getDay();
-  const daysInMonth = new Date(viewYear, viewMonth0 + 1, 0).getDate();
-  const gridCells: (number | null)[] = [
-    ...Array<null>(firstWeekday).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-  ];
-  while (gridCells.length % 7 !== 0) gridCells.push(null);
-
-  const monthTitle = new Date(viewYear, viewMonth0, 1).toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  });
-
-  const handleSaveTargetDate = async () => {
-    setSavingTargetDate(true);
-    try {
-      await callOpsApi('update_project', {
-        id: project.id,
-        target_date: targetDateDraft || null,
-      });
-      await onRefresh();
-    } finally {
-      setSavingTargetDate(false);
-    }
-  };
+  }, [allEntries, filterMode, selectedDay, todayYmd]);
 
   const openScheduleModal = (prefillDate?: string) => {
     const d = prefillDate || selectedDay || todayYmd;
@@ -307,14 +281,12 @@ export default function CalendarTab({
     setSchedTime('');
     const unscheduledTasks = tasks.filter((t) => !normalizeDateKey(t.due_date) && !t.is_completed);
     const unscheduledSteps = steps.filter((s) => !normalizeDateKey(s.due_date) && !s.is_completed);
+    setSchedMode('new');
     if (unscheduledTasks.length > 0) {
-      setSchedMode('existing');
       setExistingPickKey(`task:${unscheduledTasks[0].id}`);
     } else if (unscheduledSteps.length > 0) {
-      setSchedMode('existing');
       setExistingPickKey(`step:${unscheduledSteps[0].id}`);
     } else {
-      setSchedMode('new');
       setExistingPickKey('');
     }
     setNewTitle('');
@@ -355,6 +327,8 @@ export default function CalendarTab({
           create_default_sections: false,
         });
       }
+      setSelectedDay(schedDate);
+      setFilterMode('day');
       setSchedModalOpen(false);
       await onRefresh();
     } finally {
@@ -391,242 +365,107 @@ export default function CalendarTab({
 
   const savedTargetDate = normalizeDateKey(project.target_date);
   const targetBadge = formatCalendarDateBadge(savedTargetDate);
+  const selectedDayBadge = formatCalendarDateBadge(selectedDay)?.text || selectedDay;
 
   return (
     <div className="space-y-3 pb-4">
-      {/* Top Action Strip + Project Target Date */}
-      <div className="rounded-2xl bg-white p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93]">
-              Project Target / Launch Date
-            </div>
-            <div className="mt-0.5 flex items-center gap-2">
-              {targetBadge ? (
-                <span className="text-[15px] font-bold text-[#1C1C1E]">{targetBadge.text}</span>
-              ) : (
-                <span className="text-[13px] text-[#8E8E93]">No target date set</span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {uncompletedCalEvents.length > 0 && (
-              <button
-                type="button"
-                onClick={() =>
-                  downloadIcsFile(
-                    uncompletedCalEvents,
-                    `${project.slug || 'project'}-calendar.ics`,
-                    project.name
-                  )
-                }
-                className="flex h-8 items-center gap-1 rounded-full bg-[#34C759]/15 px-2.5 text-[12px] font-semibold text-[#248A3D] active:opacity-80"
-              >
-                <Bell className="h-3.5 w-3.5" />
-                <span>Sync Phone ({uncompletedCalEvents.length})</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => openScheduleModal()}
-              className="flex h-8 items-center gap-1 rounded-full bg-[#007AFF] px-3 text-[12px] font-semibold text-white active:opacity-80"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Schedule</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-2.5 flex items-center gap-2 border-t border-black/[0.06] pt-2.5">
-          <input
-            type="date"
-            value={targetDateDraft}
-            onChange={(e) => setTargetDateDraft(e.target.value)}
-            className="h-9 flex-1 rounded-xl bg-[#F2F2F7] px-3 text-[16px] outline-none"
-          />
-          {targetDateDraft !== savedTargetDate && (
-            <button
-              type="button"
-              disabled={savingTargetDate}
-              onClick={handleSaveTargetDate}
-              className="h-9 rounded-xl bg-[#007AFF] px-3 text-[13px] font-semibold text-white"
-            >
-              {savingTargetDate ? '...' : 'Save'}
-            </button>
-          )}
-          {savedTargetDate && (
-            <a
-              href={buildGoogleCalendarUrl({
-                id: `target-${project.id}`,
-                title: `${project.name} Target Date`,
-                date: savedTargetDate,
-                projectName: project.name,
-                location: project.country_region,
-                categoryLabel: 'Project Milestone',
-              })}
-              target="_blank"
-              rel="noreferrer"
-              className="flex h-9 items-center gap-1 rounded-xl bg-[#F2F2F7] px-2.5 text-[12px] font-semibold text-[#007AFF]"
-            >
-              <CalendarIcon className="h-3.5 w-3.5" />
-              <span>Google Cal</span>
-            </a>
-          )}
-        </div>
-      </div>
-
-      {/* Month Grid Card */}
-      <div className="rounded-2xl bg-white p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
-        <div className="mb-2.5 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => {
-              const prev = toMonthKey(viewYear, viewMonth0 - 1);
-              setViewYear(prev.year);
-              setViewMonth0(prev.month0);
-            }}
-            aria-label="Previous Month"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F2F2F7] text-[#1C1C1E]"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-
-          <div className="flex items-center gap-2">
-            <h2 className="text-[16px] font-bold text-[#1C1C1E]">{monthTitle}</h2>
-            <button
-              type="button"
-              onClick={() => {
-                setViewYear(now.getFullYear());
-                setViewMonth0(now.getMonth());
-                setSelectedDay('');
-              }}
-              className="rounded-full bg-[#F2F2F7] px-2 py-0.5 text-[11px] font-semibold text-[#007AFF]"
-            >
-              Today
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              const nxt = toMonthKey(viewYear, viewMonth0 + 1);
-              setViewYear(nxt.year);
-              setViewMonth0(nxt.month0);
-            }}
-            aria-label="Next Month"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F2F2F7] text-[#1C1C1E]"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-[#8E8E93]">
-          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-            <div key={d} className="py-1">
-              {d}
-            </div>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-7 gap-y-1 text-center">
-          {gridCells.map((day, idx) => {
-            if (!day) return <div key={`empty-${idx}`} className="h-11" />;
-            const ymd = `${viewYear}-${pad2(viewMonth0 + 1)}-${pad2(day)}`;
-            const dayEvents = eventsByDay.get(ymd) || [];
-            const isToday = ymd === todayYmd;
-            const isSelected = ymd === selectedDay;
-
-            return (
-              <button
-                key={ymd}
-                type="button"
-                onClick={() => setSelectedDay(isSelected ? '' : ymd)}
-                className={`mx-auto flex h-11 w-10 flex-col items-center justify-center rounded-xl transition ${
-                  isSelected
-                    ? 'bg-[#007AFF] text-white'
-                    : isToday
-                      ? 'bg-[#007AFF]/12 font-bold text-[#007AFF]'
-                      : 'text-[#1C1C1E] active:bg-[#F2F2F7]'
-                }`}
-              >
-                <span className="text-[14px] leading-none">{day}</span>
-                <div className="mt-1 flex h-1.5 items-center gap-0.5">
-                  {dayEvents.slice(0, 3).map((ev) => {
-                    const dotColor = isSelected
-                      ? 'bg-white'
-                      : ev.isCompleted
-                        ? 'bg-[#34C759]'
-                        : ev.kind === 'project'
-                          ? 'bg-[#5856D6]'
-                          : ev.kind === 'task' && ev.task.category === 'permit'
-                            ? 'bg-[#FF9500]'
-                            : 'bg-[#007AFF]';
-                    return <span key={ev.uid} className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />;
-                  })}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Filter Segmented Bar */}
+      {/* Compact Top Strip: Target Milestone & Bulk Phone Sync */}
       <div className="flex items-center justify-between gap-2">
-        {selectedDay ? (
-          <div className="flex w-full items-center justify-between rounded-xl bg-white px-3.5 py-2 shadow-sm">
-            <span className="text-[13px] font-semibold text-[#1C1C1E]">
-              {formatCalendarDateBadge(selectedDay)?.text} ({visibleEntries.length})
-            </span>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => openScheduleModal(selectedDay)}
-                className="text-[13px] font-semibold text-[#007AFF]"
-              >
-                + Add on Day
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedDay('')}
-                className="text-[13px] text-[#8E8E93]"
-              >
-                Show All
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="grid w-full grid-cols-3 gap-0.5 rounded-[10px] bg-[#767680]/15 p-0.5 text-[12px] font-semibold">
-            {(['upcoming', 'month', 'all'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setFilterMode(m)}
-                className={`h-8 rounded-[8px] capitalize ${
-                  filterMode === m ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#8E8E93]'
-                }`}
-              >
-                {m === 'month' ? 'This Month' : m}
-              </button>
-            ))}
-          </div>
+        <button
+          type="button"
+          onClick={() => setTargetPickerOpen(true)}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[12px] font-semibold text-[#1C1C1E] shadow-sm active:opacity-80"
+        >
+          <Target className="h-3.5 w-3.5 text-[#5856D6]" />
+          <span>{targetBadge ? `Target: ${targetBadge.text}` : 'Set Target Date'}</span>
+        </button>
+
+        {uncompletedCalEvents.length > 0 && (
+          <button
+            type="button"
+            onClick={() =>
+              downloadIcsFile(
+                uncompletedCalEvents,
+                `${project.slug || 'project'}-calendar.ics`,
+                project.name
+              )
+            }
+            className="inline-flex h-8 items-center gap-1 rounded-full bg-[#34C759]/15 px-3 text-[12px] font-semibold text-[#248A3D] active:opacity-80"
+          >
+            <Bell className="h-3.5 w-3.5" />
+            <span>Sync Phone ({uncompletedCalEvents.length})</span>
+          </button>
         )}
       </div>
 
-      {/* Events List */}
+      {/* Main iOS/Android 30-31 Day Interactive Calendar */}
+      <MonthYearCalendarGrid
+        selectedDate={selectedDay}
+        onSelectDate={(ymd) => {
+          setSelectedDay(ymd);
+          setFilterMode('day');
+        }}
+        events={calendarDots}
+      />
+
+      {/* Selected Day Header + Filter Pills + Add to Day */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="grid flex-1 grid-cols-3 gap-0.5 rounded-[10px] bg-[#767680]/15 p-0.5 text-[11.5px] font-semibold">
+          <button
+            type="button"
+            onClick={() => setFilterMode('day')}
+            className={`h-8 truncate rounded-[8px] px-1 ${
+              filterMode === 'day' ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#8E8E93]'
+            }`}
+          >
+            {selectedDayBadge}
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterMode('upcoming')}
+            className={`h-8 rounded-[8px] ${
+              filterMode === 'upcoming' ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#8E8E93]'
+            }`}
+          >
+            Upcoming
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterMode('all')}
+            className={`h-8 rounded-[8px] ${
+              filterMode === 'all' ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#8E8E93]'
+            }`}
+          >
+            All ({allEntries.length})
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => openScheduleModal(selectedDay)}
+          className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-[#007AFF] px-3 text-[12.5px] font-semibold text-white shadow-sm active:opacity-80"
+        >
+          <Plus className="h-4 w-4" />
+          <span>Add</span>
+        </button>
+      </div>
+
+      {/* Agenda Events Underneath */}
       <div className="divide-y divide-black/[0.06] overflow-hidden rounded-2xl bg-white shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
         {visibleEntries.length === 0 && (
-          <div className="px-4 py-6 text-center">
+          <div className="px-4 py-5 text-center">
             <div className="text-[14px] font-medium text-[#8E8E93]">
-              No scheduled dates in this view.
+              {filterMode === 'day'
+                ? `Nothing scheduled for ${formatReadableDate(selectedDay)}.`
+                : 'No scheduled dates yet.'}
             </div>
             <button
               type="button"
-              onClick={() => openScheduleModal()}
+              onClick={() => openScheduleModal(selectedDay)}
               className="mt-2 inline-flex h-9 items-center gap-1 rounded-full bg-[#007AFF]/12 px-4 text-[13px] font-semibold text-[#007AFF]"
             >
               <Plus className="h-4 w-4" />
-              <span>Schedule a Task or Permit</span>
+              <span>Add to {selectedDayBadge}</span>
             </button>
           </div>
         )}
@@ -648,7 +487,7 @@ export default function CalendarTab({
             <div key={ev.uid} className="flex items-start gap-2.5 px-3.5 py-3">
               {ev.kind === 'project' ? (
                 <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#5856D6]/15 text-[#5856D6]">
-                  <CalendarIcon className="h-3 w-3" />
+                  <Target className="h-3 w-3" />
                 </div>
               ) : (
                 <button
@@ -675,7 +514,7 @@ export default function CalendarTab({
                   {ev.locationText && (
                     <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#8E8E93]">
                       <MapPin className="h-2.5 w-2.5" />
-                      <span className="truncate max-w-[140px]">{ev.locationText}</span>
+                      <span className="max-w-[140px] truncate">{ev.locationText}</span>
                     </span>
                   )}
                 </div>
@@ -736,7 +575,7 @@ export default function CalendarTab({
         })}
       </div>
 
-      {/* Add / Assign Date Modal */}
+      {/* Add / Assign to Calendar Day Modal */}
       {schedModalOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 sm:items-center sm:p-4">
           <div className="w-full max-w-md rounded-t-[24px] bg-[#F2F2F7] p-5 sm:rounded-[24px] safe-bottom">
@@ -749,7 +588,7 @@ export default function CalendarTab({
               >
                 Cancel
               </button>
-              <h2 className="text-[16px] font-semibold text-[#1C1C1E]">Schedule on Calendar</h2>
+              <h2 className="text-[16px] font-semibold text-[#1C1C1E]">Add to Calendar</h2>
               <button
                 type="button"
                 disabled={savingSched || (schedMode === 'existing' ? !existingPickKey : !newTitle.trim())}
@@ -764,21 +603,21 @@ export default function CalendarTab({
               <div className="grid grid-cols-2 gap-0.5 rounded-[10px] bg-[#767680]/15 p-0.5 text-[13px] font-semibold">
                 <button
                   type="button"
-                  onClick={() => setSchedMode('existing')}
-                  className={`h-8 rounded-[8px] ${
-                    schedMode === 'existing' ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#8E8E93]'
-                  }`}
-                >
-                  Link Roadmap Line
-                </button>
-                <button
-                  type="button"
                   onClick={() => setSchedMode('new')}
                   className={`h-8 rounded-[8px] ${
                     schedMode === 'new' ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#8E8E93]'
                   }`}
                 >
                   New Permit / Task
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSchedMode('existing')}
+                  className={`h-8 rounded-[8px] ${
+                    schedMode === 'existing' ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#8E8E93]'
+                  }`}
+                >
+                  Pick Existing Line
                 </button>
               </div>
 
@@ -806,6 +645,7 @@ export default function CalendarTab({
                 ) : (
                   <>
                     <input
+                      autoFocus
                       value={newTitle}
                       onChange={(e) => setNewTitle(e.target.value)}
                       placeholder="Permit / Task title..."
@@ -836,36 +676,74 @@ export default function CalendarTab({
                   </>
                 )}
 
-                <div className="grid grid-cols-2 divide-x divide-black/[0.06]">
-                  <label className="px-3 py-2">
-                    <span className="block text-[10px] font-semibold uppercase text-[#8E8E93]">
-                      Date
+                <button
+                  type="button"
+                  onClick={() => setSchedDatePickerOpen(true)}
+                  className="flex w-full items-center justify-between px-4 py-3 text-left active:bg-[#F2F2F7]"
+                >
+                  <span className="text-[14px] text-[#8E8E93]">Selected Day &amp; Time</span>
+                  <span className="flex items-center gap-1.5 text-[14px] font-semibold text-[#007AFF]">
+                    <CalendarIcon className="h-4 w-4" />
+                    <span>
+                      {formatReadableDate(schedDate)}
+                      {schedTime ? ` · ${schedTime}` : ''}
                     </span>
-                    <input
-                      type="date"
-                      required
-                      value={schedDate}
-                      onChange={(e) => setSchedDate(e.target.value)}
-                      className="mt-0.5 w-full bg-transparent text-[16px] outline-none"
-                    />
-                  </label>
-                  <label className="px-3 py-2">
-                    <span className="block text-[10px] font-semibold uppercase text-[#8E8E93]">
-                      Time (optional)
-                    </span>
-                    <input
-                      type="time"
-                      value={schedTime}
-                      onChange={(e) => setSchedTime(e.target.value)}
-                      className="mt-0.5 w-full bg-transparent text-[16px] outline-none"
-                    />
-                  </label>
-                </div>
+                  </span>
+                </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* Target Date Pop-up Calendar Picker */}
+      <DatePickerPopup
+        open={targetPickerOpen}
+        title="Project Target Date"
+        subtitle={project.name}
+        initialDate={savedTargetDate}
+        showTime={false}
+        events={calendarDots}
+        saving={savingTargetDate}
+        calEventBuilder={(date) => ({
+          id: `target-${project.id}`,
+          title: `${project.name} Target Date`,
+          date,
+          projectName: project.name,
+          location: project.country_region,
+          categoryLabel: 'Project Milestone',
+        })}
+        onClose={() => setTargetPickerOpen(false)}
+        onSave={async (date) => {
+          setSavingTargetDate(true);
+          try {
+            await callOpsApi('update_project', {
+              id: project.id,
+              target_date: date || null,
+            });
+            setTargetPickerOpen(false);
+            await onRefresh();
+          } finally {
+            setSavingTargetDate(false);
+          }
+        }}
+      />
+
+      {/* Schedule Modal Date Pop-up Picker */}
+      <DatePickerPopup
+        open={schedDatePickerOpen}
+        title="Choose Day & Time"
+        subtitle={project.name}
+        initialDate={schedDate}
+        initialTime={schedTime}
+        events={calendarDots}
+        onClose={() => setSchedDatePickerOpen(false)}
+        onSave={(date, time) => {
+          if (date) setSchedDate(date);
+          setSchedTime(time);
+          setSchedDatePickerOpen(false);
+        }}
+      />
 
       {detailTarget && (
         <ItemDetailSheet

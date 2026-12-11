@@ -24,6 +24,7 @@ import type {
 } from '../lib/types';
 import { formatShortDate, OPS_BUCKET, supabase, toInputDate } from '../lib/supabase';
 import { callOpsApi } from '../lib/opsApi';
+import { DatePickerPopup, formatReadableDate } from './MobileCalendar';
 import {
   buildGoogleCalendarUrl,
   downloadIcsFile,
@@ -102,6 +103,7 @@ export default function ItemDetailSheet({
   const [completedDate, setCompletedDate] = useState(toInputDate(target.item.completed_at));
 
   const [docTag, setDocTag] = useState<DocTag>('receipt');
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -379,30 +381,30 @@ export default function ItemDetailSheet({
               )}
             </div>
             <div className="overflow-hidden rounded-2xl bg-white">
-              <div className="grid grid-cols-2 divide-x divide-black/[0.06] border-b border-black/[0.06]">
-                <label className="px-3 py-2">
-                  <span className="block text-[10px] font-semibold uppercase text-[#8E8E93]">
-                    Date
-                  </span>
-                  <input
-                    type="date"
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    className="mt-0.5 w-full bg-transparent text-[16px] outline-none"
-                  />
-                </label>
-                <label className="px-3 py-2">
-                  <span className="block text-[10px] font-semibold uppercase text-[#8E8E93]">
-                    Time (optional)
-                  </span>
-                  <input
-                    type="time"
-                    value={dueTime}
-                    onChange={(e) => setDueTime(e.target.value)}
-                    className="mt-0.5 w-full bg-transparent text-[16px] outline-none"
-                  />
-                </label>
-              </div>
+              <button
+                type="button"
+                onClick={() => setDatePickerOpen(true)}
+                className="flex w-full items-center justify-between border-b border-black/[0.06] px-4 py-3 text-left active:bg-[#F2F2F7]"
+              >
+                <div>
+                  <div className="text-[11px] font-semibold uppercase text-[#8E8E93]">
+                    Scheduled Date &amp; Time
+                  </div>
+                  <div
+                    className={`mt-0.5 text-[15px] font-semibold ${
+                      dueDate ? 'text-[#1C1C1E]' : 'text-[#8E8E93]'
+                    }`}
+                  >
+                    {dueDate
+                      ? `${formatReadableDate(dueDate)}${dueTime ? ` · ${dueTime}` : ' · All day'}`
+                      : 'Tap to pick on calendar...'}
+                  </div>
+                </div>
+                <span className="inline-flex h-8 items-center gap-1 rounded-full bg-[#007AFF]/12 px-3 text-[12px] font-semibold text-[#007AFF]">
+                  <Calendar className="h-3.5 w-3.5" />
+                  <span>{dueDate ? 'Change' : 'Pick Date'}</span>
+                </span>
+              </button>
               {dueDate ? (
                 <div className="grid grid-cols-2 gap-2 p-2.5">
                   {(() => {
@@ -645,6 +647,20 @@ export default function ItemDetailSheet({
           </button>
         </div>
       </div>
+
+      <DatePickerPopup
+        open={datePickerOpen}
+        title={title.trim() || target.item.title}
+        subtitle={project.name}
+        initialDate={dueDate}
+        initialTime={dueTime}
+        onClose={() => setDatePickerOpen(false)}
+        onSave={(date, time) => {
+          setDueDate(date);
+          setDueTime(time);
+          setDatePickerOpen(false);
+        }}
+      />
     </div>
   );
 }

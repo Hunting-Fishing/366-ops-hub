@@ -20,6 +20,7 @@ import type {
   OpsTaskSection,
   OpsTaskStep,
   OpsTeamMember,
+  TaskCategory,
 } from '../lib/types';
 import { formatMoney, supabase } from '../lib/supabase';
 import { callOpsApi } from '../lib/opsApi';
@@ -32,6 +33,11 @@ import {
   normalizeDateKey,
   type CalendarEventInput,
 } from '../lib/calendar';
+import {
+  formatReadableDate,
+  MonthYearCalendarGrid,
+  type CalendarDotItem,
+} from './MobileCalendar';
 import InstallAppBanner from './InstallAppBanner';
 
 interface ProjectsHomeProps {
@@ -63,9 +69,22 @@ export default function ProjectsHome({
   onSelectProject,
   onRefresh,
 }: ProjectsHomeProps) {
+  const nowD = new Date();
+  const todayYmd = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+
   const [showMenu, setShowMenu] = useState(false);
   const [showMasterCal, setShowMasterCal] = useState(false);
   const [calFilterProjId, setCalFilterProjId] = useState<string>('all');
+  const [calSelectedDay, setCalSelectedDay] = useState<string>(todayYmd);
+  const [calViewMode, setCalViewMode] = useState<'day' | 'upcoming'>('day');
+  const [quickAddCalOpen, setQuickAddCalOpen] = useState(false);
+  const [qaProjectId, setQaProjectId] = useState<string>('');
+  const [qaMode, setQaMode] = useState<'new' | 'existing'>('new');
+  const [qaExistingKey, setQaExistingKey] = useState<string>('');
+  const [qaTitle, setQaTitle] = useState<string>('');
+  const [qaCategory, setQaCategory] = useState<TaskCategory>('permit');
+  const [qaTime, setQaTime] = useState<string>('');
+  const [qaSaving, setQaSaving] = useState(false);
   const [showNewProject, setShowNewProject] = useState(false);
   const [name, setName] = useState('');
   const [subtitle, setSubtitle] = useState('');
@@ -620,17 +639,17 @@ export default function ProjectsHome({
         </div>
       )}
 
-      {/* Master All-Projects Calendar Modal */}
+      {/* Master All-Projects Pop-Up Calendar Modal */}
       {showMasterCal && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 sm:items-center sm:p-4">
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-[24px] bg-[#F2F2F7] p-4 sm:rounded-[24px] safe-bottom">
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-[24px] bg-[#F2F2F7] p-4 sm:rounded-[24px] safe-bottom">
             <div className="mx-auto mb-2.5 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
             <div className="mb-3 flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => {
                   const evs = masterCalItems
-                    .filter((i) => !i.isCompleted)
+                    .filter((i) => !i.isCompleted && (calFilterProjId === 'all' || i.projectId === calFilterProjId))
                     .map((i) => i.calEvent);
                   if (evs.length > 0) {
                     downloadIcsFile(evs, '366-all-projects-calendar.ics', '366 Ops Hub');
@@ -642,17 +661,21 @@ export default function ProjectsHome({
                 <Bell className="h-3.5 w-3.5" />
                 <span>Sync All (.ics)</span>
               </button>
-              <h2 className="text-[16px] font-semibold text-[#1C1C1E]">Master Schedule</h2>
+              <h2 className="text-[16px] font-semibold text-[#1C1C1E]">Calendar</h2>
               <button
                 type="button"
-                onClick={() => setShowMasterCal(false)}
+                onClick={() => {
+                  setQuickAddCalOpen(false);
+                  setShowMasterCal(false);
+                }}
                 className="text-[16px] font-semibold text-[#007AFF]"
               >
                 Done
               </button>
             </div>
 
-            <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1">
+            {/* Project Filter Strip */}
+            <div className="mb-2.5 flex gap-1.5 overflow-x-auto pb-1">
               <button
                 type="button"
                 onClick={() => setCalFilterProjId('all')}
@@ -660,101 +683,357 @@ export default function ProjectsHome({
                   calFilterProjId === 'all' ? 'bg-[#1C1C1E] text-white' : 'bg-white text-[#1C1C1E]'
                 }`}
               >
-                All Projects ({masterCalItems.length})
+                All ({masterCalItems.length})
               </button>
               {projects.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => setCalFilterProjId(p.id)}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold ${
+                  className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold ${
                     calFilterProjId === p.id ? 'bg-[#007AFF] text-white' : 'bg-white text-[#1C1C1E]'
                   }`}
                 >
-                  {p.name}
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{
+                      backgroundColor: calFilterProjId === p.id ? '#FFFFFF' : p.accent_color,
+                    }}
+                  />
+                  <span>{p.name}</span>
                 </button>
               ))}
             </div>
 
-            <div className="divide-y divide-black/[0.06] overflow-hidden rounded-2xl bg-white">
-              {(() => {
-                const filtered = masterCalItems.filter(
-                  (i) => calFilterProjId === 'all' || i.projectId === calFilterProjId
-                );
-                if (filtered.length === 0) {
-                  return (
-                    <div className="p-6 text-center text-[13.5px] text-[#8E8E93]">
-                      No dates scheduled yet. Open any project &gt; Calendar or tap ⓘ on a task to set dates.
-                    </div>
-                  );
+            {(() => {
+              const scopedItems = masterCalItems.filter(
+                (i) => calFilterProjId === 'all' || i.projectId === calFilterProjId
+              );
+              const dots: CalendarDotItem[] = scopedItems.map((i) => ({
+                id: i.uid,
+                date: i.date,
+                color: i.isCompleted ? '#34C759' : i.projectColor,
+                title: i.title,
+                isCompleted: i.isCompleted,
+              }));
+              const agendaItems =
+                calViewMode === 'day'
+                  ? scopedItems.filter((i) => i.date === calSelectedDay)
+                  : scopedItems.filter((i) => !i.isCompleted || i.date >= todayYmd);
+              const dayShort = formatCalendarDateBadge(calSelectedDay)?.text || calSelectedDay;
+              const activeProjId =
+                qaProjectId ||
+                (calFilterProjId !== 'all' ? calFilterProjId : projects[0]?.id || '');
+              const projTasksForQa = tasks.filter((t) => t.project_id === activeProjId);
+              const projStepsForQa = steps.filter((s) => s.project_id === activeProjId);
+
+              const handleQuickAddCalSave = async (e: React.FormEvent) => {
+                e.preventDefault();
+                if (!calSelectedDay || qaSaving || !activeProjId) return;
+                setQaSaving(true);
+                try {
+                  if (qaMode === 'existing' && qaExistingKey) {
+                    const [kind, id] = qaExistingKey.split(':');
+                    if (kind === 'task') {
+                      await callOpsApi('update_task', {
+                        id,
+                        due_date: calSelectedDay,
+                        due_time: qaTime.trim(),
+                      });
+                    } else if (kind === 'step') {
+                      await callOpsApi('update_step', {
+                        id,
+                        due_date: calSelectedDay,
+                        due_time: qaTime.trim(),
+                      });
+                    }
+                  } else if (qaMode === 'new' && qaTitle.trim()) {
+                    const targetProj = projects.find((p) => p.id === activeProjId);
+                    await callOpsApi('create_task', {
+                      project_id: activeProjId,
+                      title: qaTitle.trim(),
+                      category: qaCategory,
+                      fee_currency: targetProj?.default_currency || 'PHP',
+                      due_date: calSelectedDay,
+                      due_time: qaTime.trim(),
+                      sort_order: projTasksForQa.length + 1,
+                      create_default_sections: false,
+                    });
+                  }
+                  setQaTitle('');
+                  setQaTime('');
+                  setQuickAddCalOpen(false);
+                  setCalViewMode('day');
+                  await onRefresh();
+                } finally {
+                  setQaSaving(false);
                 }
-                return filtered.map((item) => {
-                  const badge = formatCalendarDateBadge(item.date, item.time, item.isCompleted);
-                  return (
-                    <div key={item.uid} className="px-3.5 py-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="h-2 w-2 rounded-full"
-                            style={{ backgroundColor: item.projectColor }}
-                          />
-                          <span className="text-[11px] font-semibold text-[#8E8E93]">
-                            {item.projectName}
-                          </span>
-                        </div>
-                        {badge && (
-                          <span className="rounded bg-[#007AFF]/10 px-1.5 py-0.5 text-[10.5px] font-bold text-[#007AFF]">
-                            {badge.text}
-                          </span>
-                        )}
-                      </div>
-                      <div
-                        className={`mt-1 text-[14.5px] font-semibold ${
-                          item.isCompleted ? 'text-[#8E8E93] line-through' : 'text-[#1C1C1E]'
+              };
+
+              return (
+                <div className="space-y-3">
+                  {/* True 30-31 Day Mobile Phone Calendar Grid */}
+                  <MonthYearCalendarGrid
+                    selectedDate={calSelectedDay}
+                    onSelectDate={(ymd) => {
+                      setCalSelectedDay(ymd);
+                      setCalViewMode('day');
+                    }}
+                    events={dots}
+                  />
+
+                  {/* Day Filter + "+ Add to Day" Bar */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="grid flex-1 grid-cols-2 gap-0.5 rounded-[10px] bg-[#767680]/15 p-0.5 text-[12px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setCalViewMode('day')}
+                        className={`h-8 truncate rounded-[8px] px-2 ${
+                          calViewMode === 'day'
+                            ? 'bg-white text-[#1C1C1E] shadow-sm'
+                            : 'text-[#8E8E93]'
                         }`}
                       >
-                        {item.title}
-                      </div>
-                      <div className="mt-2 flex items-center gap-2">
-                        <a
-                          href={buildGoogleCalendarUrl(item.calEvent)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#007AFF]/12 px-2.5 text-[11.5px] font-semibold text-[#007AFF]"
-                        >
-                          <Calendar className="h-3 w-3" />
-                          <span>+ Google Cal</span>
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            downloadIcsFile(
-                              [item.calEvent],
-                              `${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`,
-                              item.projectName
-                            )
-                          }
-                          className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#34C759]/12 px-2.5 text-[11.5px] font-semibold text-[#248A3D]"
-                        >
-                          <Bell className="h-3 w-3" />
-                          <span>Phone Alert</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowMasterCal(false);
-                            onSelectProject(item.projectId);
-                          }}
-                          className="ml-auto text-[12px] font-semibold text-[#007AFF]"
-                        >
-                          Open →
-                        </button>
-                      </div>
+                        {dayShort}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCalViewMode('upcoming')}
+                        className={`h-8 rounded-[8px] ${
+                          calViewMode === 'upcoming'
+                            ? 'bg-white text-[#1C1C1E] shadow-sm'
+                            : 'text-[#8E8E93]'
+                        }`}
+                      >
+                        All Upcoming ({scopedItems.length})
+                      </button>
                     </div>
-                  );
-                });
-              })()}
-            </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!qaProjectId) {
+                          setQaProjectId(
+                            calFilterProjId !== 'all' ? calFilterProjId : projects[0]?.id || ''
+                          );
+                        }
+                        setQuickAddCalOpen((v) => !v);
+                      }}
+                      className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-[#007AFF] px-3 text-[12px] font-semibold text-white shadow-sm active:opacity-80"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Add to {dayShort}</span>
+                    </button>
+                  </div>
+
+                  {/* Inline Quick-Add Form for Selected Day */}
+                  {quickAddCalOpen && projects.length > 0 && (
+                    <form
+                      onSubmit={handleQuickAddCalSave}
+                      className="space-y-2 rounded-2xl bg-white p-3.5 shadow-sm"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[12px] font-bold text-[#1C1C1E]">
+                          Schedule on {formatReadableDate(calSelectedDay)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setQuickAddCalOpen(false)}
+                          className="text-[12px] font-medium text-[#8E8E93]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+
+                      <select
+                        value={activeProjId}
+                        onChange={(e) => {
+                          setQaProjectId(e.target.value);
+                          setQaExistingKey('');
+                        }}
+                        className="h-10 w-full rounded-xl bg-[#F2F2F7] px-3 text-[16px] font-medium outline-none"
+                      >
+                        {projects.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      <div className="grid grid-cols-2 gap-0.5 rounded-[10px] bg-[#F2F2F7] p-0.5 text-[12px] font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setQaMode('new')}
+                          className={`h-7 rounded-[8px] ${
+                            qaMode === 'new' ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#8E8E93]'
+                          }`}
+                        >
+                          New Permit / Task
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setQaMode('existing')}
+                          className={`h-7 rounded-[8px] ${
+                            qaMode === 'existing'
+                              ? 'bg-white text-[#1C1C1E] shadow-sm'
+                              : 'text-[#8E8E93]'
+                          }`}
+                        >
+                          Link Existing Line
+                        </button>
+                      </div>
+
+                      {qaMode === 'new' ? (
+                        <div className="space-y-2">
+                          <input
+                            autoFocus
+                            value={qaTitle}
+                            onChange={(e) => setQaTitle(e.target.value)}
+                            placeholder="Permit, appointment, or task..."
+                            className="h-10 w-full rounded-xl bg-[#F2F2F7] px-3 text-[16px] outline-none"
+                          />
+                          <div className="grid grid-cols-2 gap-2">
+                            <select
+                              value={qaCategory}
+                              onChange={(e) => setQaCategory(e.target.value as TaskCategory)}
+                              className="h-10 rounded-xl bg-[#F2F2F7] px-2.5 text-[16px] outline-none"
+                            >
+                              <option value="permit">Permit</option>
+                              <option value="task">To-Do</option>
+                            </select>
+                            <input
+                              type="time"
+                              value={qaTime}
+                              onChange={(e) => setQaTime(e.target.value)}
+                              className="h-10 rounded-xl bg-[#F2F2F7] px-2.5 text-[16px] outline-none"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <select
+                            value={qaExistingKey}
+                            onChange={(e) => setQaExistingKey(e.target.value)}
+                            className="h-10 w-full rounded-xl bg-[#F2F2F7] px-3 text-[16px] outline-none"
+                          >
+                            <option value="">Pick task or step...</option>
+                            {projTasksForQa.map((t) => (
+                              <option key={t.id} value={`task:${t.id}`}>
+                                {t.category === 'permit' ? '[Permit]' : '[Task]'} {t.title}
+                              </option>
+                            ))}
+                            {projStepsForQa.map((st) => (
+                              <option key={st.id} value={`step:${st.id}`}>
+                                [Step] {st.title}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="time"
+                            value={qaTime}
+                            onChange={(e) => setQaTime(e.target.value)}
+                            className="h-10 w-full rounded-xl bg-[#F2F2F7] px-3 text-[16px] outline-none"
+                          />
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={
+                          qaSaving || (qaMode === 'new' ? !qaTitle.trim() : !qaExistingKey)
+                        }
+                        className="h-10 w-full rounded-xl bg-[#007AFF] text-[14px] font-semibold text-white disabled:opacity-40"
+                      >
+                        {qaSaving ? 'Saving...' : `Save to ${dayShort}`}
+                      </button>
+                    </form>
+                  )}
+
+                  {/* Selected Day / Upcoming Agenda Cards */}
+                  <div className="divide-y divide-black/[0.06] overflow-hidden rounded-2xl bg-white">
+                    {agendaItems.length === 0 ? (
+                      <div className="p-5 text-center">
+                        <div className="text-[13.5px] text-[#8E8E93]">
+                          {calViewMode === 'day'
+                            ? `Nothing scheduled for ${formatReadableDate(calSelectedDay)}.`
+                            : 'No scheduled dates yet.'}
+                        </div>
+                      </div>
+                    ) : (
+                      agendaItems.map((item) => {
+                        const badge = formatCalendarDateBadge(
+                          item.date,
+                          item.time,
+                          item.isCompleted
+                        );
+                        return (
+                          <div key={item.uid} className="px-3.5 py-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className="h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: item.projectColor }}
+                                />
+                                <span className="text-[11px] font-semibold text-[#8E8E93]">
+                                  {item.projectName} · {item.kindLabel}
+                                </span>
+                              </div>
+                              {badge && (
+                                <span className="rounded bg-[#007AFF]/10 px-1.5 py-0.5 text-[10.5px] font-bold text-[#007AFF]">
+                                  {badge.text}
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              className={`mt-1 text-[14.5px] font-semibold ${
+                                item.isCompleted ? 'text-[#8E8E93] line-through' : 'text-[#1C1C1E]'
+                              }`}
+                            >
+                              {item.title}
+                            </div>
+                            <div className="mt-2 flex items-center gap-2">
+                              <a
+                                href={buildGoogleCalendarUrl(item.calEvent)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#007AFF]/12 px-2.5 text-[11.5px] font-semibold text-[#007AFF]"
+                              >
+                                <Calendar className="h-3 w-3" />
+                                <span>+ Google Cal</span>
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  downloadIcsFile(
+                                    [item.calEvent],
+                                    `${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`,
+                                    item.projectName
+                                  )
+                                }
+                                className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#34C759]/12 px-2.5 text-[11.5px] font-semibold text-[#248A3D]"
+                              >
+                                <Bell className="h-3 w-3" />
+                                <span>Phone Alert</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowMasterCal(false);
+                                  onSelectProject(item.projectId);
+                                }}
+                                className="ml-auto text-[12px] font-semibold text-[#007AFF]"
+                              >
+                                Open →
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
