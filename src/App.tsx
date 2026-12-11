@@ -140,8 +140,8 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F5F7FA] text-sm text-slate-500">
-        Loading 366 Ops Hub...
+      <div className="flex min-h-screen items-center justify-center bg-[#F2F2F7] text-[15px] text-[#8E8E93]">
+        Loading 366 Ops...
       </div>
     );
   }
@@ -152,25 +152,25 @@ export default function App() {
 
   if (schemaError) {
     return (
-      <div className="min-h-screen bg-[#F5F7FA] px-4 py-10 safe-top">
-        <div className="mx-auto max-w-md rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
-          <div className="mb-3 flex items-center gap-2.5 text-amber-700">
+      <div className="min-h-screen bg-[#F2F2F7] px-4 py-10 safe-top">
+        <div className="mx-auto max-w-md rounded-2xl bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+          <div className="mb-3 flex items-center gap-2.5 text-[#FF9500]">
             <AlertTriangle className="h-5 w-5 shrink-0" />
-            <h1 className="text-base font-bold text-slate-900">
+            <h1 className="text-[17px] font-bold text-[#1C1C1E]">
               One-Time Supabase Schema Step
             </h1>
           </div>
-          <p className="text-sm leading-relaxed text-slate-600">
-            Your isolated <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">ops_hub</code>{' '}
+          <p className="text-[14px] leading-relaxed text-[#3C3C43]">
+            Your isolated <code className="rounded bg-[#F2F2F7] px-1.5 py-0.5 text-xs">ops_hub</code>{' '}
             database schema is ready. To let the app read it over the Data API without touching
-            your 366 <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">public</code>{' '}
+            your 366 <code className="rounded bg-[#F2F2F7] px-1.5 py-0.5 text-xs">public</code>{' '}
             tables:
           </p>
-          <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-xs text-slate-700">
+          <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-[13px] text-[#3C3C43]">
             <li>Open Supabase Data API Settings using the button below.</li>
             <li>
               Under <strong>Exposed schemas</strong>, add{' '}
-              <code className="rounded bg-slate-100 px-1 py-0.5 font-semibold">ops_hub</code> and
+              <code className="rounded bg-[#F2F2F7] px-1 py-0.5 font-semibold">ops_hub</code> and
               click <strong>Save</strong>.
             </li>
             <li>Come back here and tap Retry.</li>
@@ -180,7 +180,7 @@ export default function App() {
               href={SUPABASE_API_SETTINGS_URL}
               target="_blank"
               rel="noreferrer"
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-sm font-semibold text-white"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#007AFF] text-[15px] font-semibold text-white"
             >
               <span>Open Supabase Data API Settings</span>
               <ExternalLink className="h-4 w-4" />
@@ -188,7 +188,7 @@ export default function App() {
             <button
               type="button"
               onClick={loadAll}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#F2F2F7] text-[15px] font-semibold text-[#1C1C1E]"
             >
               <RefreshCw className="h-4 w-4" />
               <span>Retry Connection</span>

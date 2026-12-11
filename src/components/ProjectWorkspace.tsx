@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import {
-  ArrowLeft,
   Calculator as CalcIcon,
   CheckSquare,
-  Edit3,
+  ChevronLeft,
   FolderOpen,
   MapPin,
   PenTool,
-  X,
 } from 'lucide-react';
 import type {
   Currency,
@@ -86,45 +84,50 @@ export default function ProjectWorkspace({
   };
 
   const tabs: { key: TabKey; label: string; icon: React.ReactNode }[] = [
-    { key: 'tasks', label: 'Tasks', icon: <CheckSquare className="h-5 w-5" /> },
-    { key: 'places', label: 'Places', icon: <MapPin className="h-5 w-5" /> },
-    { key: 'costs', label: 'Costs', icon: <CalcIcon className="h-5 w-5" /> },
-    { key: 'files', label: 'Files', icon: <FolderOpen className="h-5 w-5" /> },
-    { key: 'board', label: 'Board', icon: <PenTool className="h-5 w-5" /> },
+    { key: 'tasks', label: 'Tasks', icon: <CheckSquare className="h-[22px] w-[22px]" /> },
+    { key: 'places', label: 'Places', icon: <MapPin className="h-[22px] w-[22px]" /> },
+    { key: 'costs', label: 'Costs', icon: <CalcIcon className="h-[22px] w-[22px]" /> },
+    { key: 'files', label: 'Files', icon: <FolderOpen className="h-[22px] w-[22px]" /> },
+    { key: 'board', label: 'Board', icon: <PenTool className="h-[22px] w-[22px]" /> },
   ];
 
   return (
-    <div className="min-h-screen bg-[#F5F7FA] pb-24 safe-top">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="h-2 w-full" style={{ backgroundColor: project.accent_color }} />
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-2.5">
+    <div className="min-h-screen bg-[#F2F2F7] pb-24 safe-top">
+      <header className="sticky top-0 z-20 border-b border-black/[0.08] bg-[#F2F2F7]/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-2 px-2 py-2.5">
           <button
             type="button"
             onClick={onBack}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 active:bg-slate-100"
-            aria-label="Back to Projects"
+            className="flex h-9 items-center gap-0.5 rounded-lg px-1.5 text-[16px] font-medium text-[#007AFF] active:opacity-60"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ChevronLeft className="h-6 w-6 -ml-1" />
+            <span>Projects</span>
           </button>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-base font-bold text-slate-900">{project.name}</h1>
-            <p className="truncate text-xs text-slate-500">
-              {project.country_region}
-              {project.subtitle ? ` · ${project.subtitle}` : ''}
-            </p>
+
+          <div className="min-w-0 flex-1 text-center">
+            <div className="flex items-center justify-center gap-1.5">
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: project.accent_color }}
+              />
+              <h1 className="truncate text-[16px] font-semibold text-[#1C1C1E]">
+                {project.name}
+              </h1>
+            </div>
+            <p className="truncate text-[11px] text-[#8E8E93]">{project.country_region}</p>
           </div>
+
           <button
             type="button"
             onClick={() => setEditingHeader(true)}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600"
-            aria-label="Edit Project Header"
+            className="flex h-9 items-center rounded-lg px-2 text-[16px] font-medium text-[#007AFF] active:opacity-60"
           >
-            <Edit3 className="h-4 w-4" />
+            Edit
           </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl px-4 pt-4">
+      <main className="mx-auto max-w-2xl px-4 pt-3.5">
         {activeTab === 'tasks' && (
           <TasksTab
             project={project}
@@ -171,7 +174,7 @@ export default function ProjectWorkspace({
         )}
       </main>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur safe-bottom">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-black/[0.08] bg-white/88 backdrop-blur-2xl safe-bottom">
         <div className="mx-auto grid max-w-2xl grid-cols-5">
           {tabs.map((t) => {
             const active = activeTab === t.key;
@@ -180,11 +183,11 @@ export default function ProjectWorkspace({
                 key={t.key}
                 type="button"
                 onClick={() => setActiveTab(t.key)}
-                className={`flex flex-col items-center justify-center gap-0.5 py-2.5 text-[11px] font-semibold transition ${
-                  active ? 'text-slate-900' : 'text-slate-400'
+                className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-semibold transition ${
+                  active ? 'text-[#007AFF]' : 'text-[#8E8E93]'
                 }`}
               >
-                <span style={active ? { color: project.accent_color } : undefined}>{t.icon}</span>
+                {t.icon}
                 <span>{t.label}</span>
               </button>
             );
@@ -193,77 +196,66 @@ export default function ProjectWorkspace({
       </nav>
 
       {editingHeader && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
-          <div className="w-full max-w-md rounded-t-3xl bg-white p-5 sm:rounded-2xl safe-bottom">
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+          <div className="w-full max-w-md rounded-t-[24px] bg-[#F2F2F7] p-5 sm:rounded-[24px] safe-bottom">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">Edit Project Header</h2>
               <button
                 type="button"
                 onClick={() => setEditingHeader(false)}
-                className="rounded-lg p-1.5 text-slate-500"
+                className="text-[16px] text-[#007AFF]"
               >
-                <X className="h-5 w-5" />
+                Cancel
+              </button>
+              <h2 className="text-[17px] font-semibold text-[#1C1C1E]">Edit Project</h2>
+              <button
+                type="button"
+                onClick={handleSaveHeader}
+                className="text-[16px] font-semibold text-[#007AFF]"
+              >
+                Save
               </button>
             </div>
             <form onSubmit={handleSaveHeader} className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">Name</label>
+              <div className="overflow-hidden rounded-2xl bg-white">
                 <input
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
+                  placeholder="Project Name"
+                  className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">Subtitle</label>
                 <input
                   value={subtitle}
                   onChange={(e) => setSubtitle(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
+                  placeholder="Subtitle"
+                  className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
                 />
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <div className="col-span-1">
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Currency
-                  </label>
+                <input
+                  value={region}
+                  onChange={(e) => setRegion(e.target.value)}
+                  placeholder="Region"
+                  className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
+                />
+                <div className="grid grid-cols-2 divide-x divide-black/[0.06]">
                   <select
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value as Currency)}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-2 text-sm"
+                    className="h-12 w-full bg-white px-4 text-[16px] outline-none"
                   >
-                    <option value="PHP">PHP</option>
-                    <option value="USD">USD</option>
+                    <option value="PHP">PHP (₱)</option>
+                    <option value="USD">USD ($)</option>
                   </select>
-                </div>
-                <div className="col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    PHP per 1 USD
-                  </label>
                   <input
                     type="number"
                     step="0.01"
                     value={rate}
                     onChange={(e) => setRate(e.target.value)}
-                    className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
+                    placeholder="PHP / $1"
+                    className="h-12 w-full px-4 text-[16px] outline-none"
                   />
                 </div>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">Region</label>
-                <input
-                  value={region}
-                  onChange={(e) => setRegion(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
-                />
-              </div>
-              <button
-                type="submit"
-                className="h-11 w-full rounded-xl bg-slate-900 text-sm font-semibold text-white"
-              >
-                Save Header
-              </button>
             </form>
           </div>
         </div>

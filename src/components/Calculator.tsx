@@ -6,9 +6,6 @@ interface CalculatorProps {
   onUseAmount: (amount: number) => void;
 }
 
-/**
- * Safe arithmetic parser (supports +, -, *, /, %, decimals) without eval().
- */
 function evaluateExpression(raw: string): number | null {
   const cleaned = raw.replace(/\s+/g, '');
   if (!cleaned) return null;
@@ -42,7 +39,6 @@ function evaluateExpression(raw: string): number | null {
     }
   }
 
-  // Convert percentage like `200+10%` or `50%`
   const expanded: string[] = [];
   for (let idx = 0; idx < tokens.length; idx++) {
     if (tokens[idx] === '%') {
@@ -120,9 +116,9 @@ export default function Calculator({ currency, onUseAmount }: CalculatorProps) {
   };
 
   const keys = [
-    { label: 'C', action: () => { setExpr(''); setError(false); }, kind: 'muted' },
-    { label: '⌫', action: () => { setExpr((p) => p.slice(0, -1)); setError(false); }, kind: 'muted', icon: true },
-    { label: '%', action: () => append('%'), kind: 'muted' },
+    { label: 'C', action: () => { setExpr(''); setError(false); }, kind: 'top' },
+    { label: '⌫', action: () => { setExpr((p) => p.slice(0, -1)); setError(false); }, kind: 'top', icon: true },
+    { label: '%', action: () => append('%'), kind: 'top' },
     { label: '÷', action: () => append('/'), kind: 'op' },
     { label: '7', action: () => append('7'), kind: 'num' },
     { label: '8', action: () => append('8'), kind: 'num' },
@@ -138,44 +134,44 @@ export default function Calculator({ currency, onUseAmount }: CalculatorProps) {
     { label: '+', action: () => append('+'), kind: 'op' },
     { label: '0', action: () => append('0'), kind: 'num', span: true },
     { label: '.', action: () => append('.'), kind: 'num' },
-    { label: '=', action: handleEquals, kind: 'eq' },
+    { label: '=', action: handleEquals, kind: 'op' },
   ];
 
   const displayExpr = expr.replace(/\*/g, '×').replace(/\//g, '÷') || '0';
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
-      <div className="mb-3 rounded-xl bg-slate-900 px-3.5 py-2.5 text-right text-white">
-        <div className="truncate font-mono text-lg tracking-wide">{displayExpr}</div>
-        <div className="mt-0.5 text-xs text-slate-300">
+    <div className="rounded-2xl bg-[#1C1C1E] p-4 shadow-[0_2px_8px_rgba(0,0,0,0.12)]">
+      <div className="mb-3 px-1 text-right">
+        <div className="truncate text-[28px] font-light tracking-tight tabular-nums text-white">
+          {displayExpr}
+        </div>
+        <div className="mt-0.5 text-[13px] font-medium tabular-nums text-[#8E8E93]">
           {error
-            ? 'Check math expression'
+            ? 'Invalid expression'
             : liveValue !== null
               ? `= ${symbol}${liveValue.toLocaleString('en-US')}`
               : `${currency} Calculator`}
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-4 gap-2.5">
         {keys.map((k) => {
           const base =
-            'flex h-12 items-center justify-center rounded-xl text-base font-semibold active:scale-95 transition';
+            'flex h-12 items-center justify-center rounded-full text-[19px] font-medium active:opacity-75 transition';
           const style =
-            k.kind === 'eq'
-              ? 'bg-teal-700 text-white hover:bg-teal-800'
-              : k.kind === 'op'
-                ? 'bg-slate-800 text-white hover:bg-slate-900'
-                : k.kind === 'muted'
-                  ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  : 'bg-slate-50 text-slate-900 border border-slate-200 hover:bg-slate-100';
+            k.kind === 'op'
+              ? 'bg-[#FF9500] text-white'
+              : k.kind === 'top'
+                ? 'bg-[#D4D4D2] text-[#1C1C1E]'
+                : 'bg-[#333336] text-white';
           return (
             <button
               key={k.label}
               type="button"
               onClick={k.action}
-              className={`${base} ${style} ${k.span ? 'col-span-2' : ''}`}
+              className={`${base} ${style} ${k.span ? 'col-span-2 justify-start pl-6' : ''}`}
             >
-              {k.icon ? <Delete className="h-4 w-4" /> : k.label}
+              {k.icon ? <Delete className="h-5 w-5" /> : k.label}
             </button>
           );
         })}
@@ -185,11 +181,11 @@ export default function Calculator({ currency, onUseAmount }: CalculatorProps) {
         type="button"
         disabled={liveValue === null || liveValue < 0}
         onClick={() => liveValue !== null && onUseAmount(liveValue)}
-        className="mt-3 w-full rounded-xl bg-teal-50 py-2.5 text-sm font-semibold text-teal-800 ring-1 ring-teal-200 disabled:opacity-40"
+        className="mt-3.5 h-11 w-full rounded-xl bg-[#007AFF] text-[15px] font-semibold text-white active:opacity-80 disabled:opacity-35"
       >
         {liveValue !== null
           ? `Use ${symbol}${liveValue.toLocaleString('en-US')} in New Cost`
-          : 'Calculate an amount to log'}
+          : 'Calculate an amount to add'}
       </button>
     </div>
   );

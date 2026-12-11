@@ -15,7 +15,7 @@ interface BoardTabProps {
   onRefresh: () => Promise<void>;
 }
 
-const PEN_COLORS = ['#0F172A', '#2563EB', '#DC2626', '#059669'];
+const PEN_COLORS = ['#1C1C1E', '#007AFF', '#FF3B30', '#34C759'];
 
 export default function BoardTab({
   project,
@@ -30,7 +30,7 @@ export default function BoardTab({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [strokes, setStrokes] = useState<WhiteboardStroke[]>(whiteboard?.strokes || []);
   const [drawing, setDrawing] = useState(false);
-  const [activeColor, setActiveColor] = useState('#0F172A');
+  const [activeColor, setActiveColor] = useState('#1C1C1E');
   const [eraser, setEraser] = useState(false);
   const [boardMsg, setBoardMsg] = useState('');
 
@@ -54,8 +54,7 @@ export default function BoardTab({
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle dot grid
-    ctx.fillStyle = '#E2E8F0';
+    ctx.fillStyle = '#E5E5EA';
     for (let gx = 20; gx < w; gx += 24) {
       for (let gy = 20; gy < h; gy += 24) {
         ctx.fillRect(gx, gy, 1.5, 1.5);
@@ -117,7 +116,7 @@ export default function BoardTab({
       .from('projects')
       .update({ notes, updated_at: new Date().toISOString() })
       .eq('id', project.id);
-    setNotesMsg('Notes saved');
+    setNotesMsg('Saved');
     await onRefresh();
   };
 
@@ -128,27 +127,27 @@ export default function BoardTab({
       updated_by: currentUser.display_name,
       updated_at: new Date().toISOString(),
     });
-    setBoardMsg('Whiteboard saved');
+    setBoardMsg('Saved');
     await onRefresh();
   };
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-200/70 p-1 text-xs font-semibold">
+      <div className="grid grid-cols-2 gap-0.5 rounded-[10px] bg-[#767680]/15 p-0.5 text-[13px] font-semibold">
         <button
           type="button"
           onClick={() => setSegment('notes')}
-          className={`h-9 rounded-xl transition ${
-            segment === 'notes' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+          className={`h-8 rounded-[8px] transition ${
+            segment === 'notes' ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#3C3C43]/70'
           }`}
         >
-          Project Notes
+          Notes
         </button>
         <button
           type="button"
           onClick={() => setSegment('whiteboard')}
-          className={`h-9 rounded-xl transition ${
-            segment === 'whiteboard' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+          className={`h-8 rounded-[8px] transition ${
+            segment === 'whiteboard' ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#3C3C43]/70'
           }`}
         >
           Whiteboard
@@ -156,10 +155,13 @@ export default function BoardTab({
       </div>
 
       {segment === 'notes' ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <label className="mb-2 block text-xs font-bold text-slate-700">
-            Running Notes for {project.name}
-          </label>
+        <div className="rounded-2xl bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[12px] font-semibold uppercase text-[#8E8E93]">
+              {project.name} Notes
+            </span>
+            <span className="text-[12px] font-semibold text-[#248A3D]">{notesMsg}</span>
+          </div>
           <textarea
             rows={12}
             value={notes}
@@ -167,24 +169,21 @@ export default function BoardTab({
               setNotes(e.target.value);
               setNotesMsg('');
             }}
-            placeholder="Meeting notes, permit requirements, next steps, reminders..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed outline-none focus:border-teal-600 focus:bg-white"
+            placeholder="Meeting notes, permit requirements, reminders..."
+            className="w-full rounded-xl bg-[#F2F2F7]/70 p-3.5 text-[16px] leading-relaxed text-[#1C1C1E] outline-none placeholder:text-[#8E8E93]"
           />
-          <div className="mt-3 flex items-center justify-between">
-            <span className="text-xs font-medium text-teal-700">{notesMsg}</span>
-            <button
-              type="button"
-              onClick={handleSaveNotes}
-              className="flex h-10 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white"
-            >
-              <Save className="h-4 w-4" />
-              <span>Save Notes</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleSaveNotes}
+            className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] text-[15px] font-semibold text-white active:opacity-80"
+          >
+            <Save className="h-4 w-4" />
+            <span>Save Notes</span>
+          </button>
         </div>
       ) : (
         <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
             <div className="flex items-center gap-2">
               {PEN_COLORS.map((c) => (
                 <button
@@ -195,7 +194,7 @@ export default function BoardTab({
                     setEraser(false);
                   }}
                   className={`h-7 w-7 rounded-full ${
-                    !eraser && activeColor === c ? 'ring-2 ring-slate-900 ring-offset-2' : ''
+                    !eraser && activeColor === c ? 'ring-2 ring-[#1C1C1E] ring-offset-2' : ''
                   }`}
                   style={{ backgroundColor: c }}
                 />
@@ -203,8 +202,8 @@ export default function BoardTab({
               <button
                 type="button"
                 onClick={() => setEraser((p) => !p)}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
-                  eraser ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-600'
+                className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                  eraser ? 'bg-[#1C1C1E] text-white' : 'bg-[#F2F2F7] text-[#3C3C43]'
                 }`}
                 title="Eraser"
               >
@@ -215,7 +214,7 @@ export default function BoardTab({
               <button
                 type="button"
                 onClick={() => setStrokes((p) => p.slice(0, -1))}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-700"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F2F2F7] text-[#1C1C1E]"
                 title="Undo"
               >
                 <RotateCcw className="h-4 w-4" />
@@ -225,7 +224,7 @@ export default function BoardTab({
                 onClick={() => {
                   if (window.confirm('Clear whiteboard?')) setStrokes([]);
                 }}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-red-600"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FF3B30]/10 text-[#FF3B30]"
                 title="Clear"
               >
                 <Trash2 className="h-4 w-4" />
@@ -233,7 +232,7 @@ export default function BoardTab({
               <button
                 type="button"
                 onClick={handleSaveBoard}
-                className="flex h-8 items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white"
+                className="flex h-8 items-center gap-1 rounded-full bg-[#007AFF] px-3.5 text-[13px] font-semibold text-white"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>Save</span>
@@ -241,7 +240,7 @@ export default function BoardTab({
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="overflow-hidden rounded-2xl bg-white shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
             <canvas
               ref={canvasRef}
               width={720}
@@ -254,13 +253,13 @@ export default function BoardTab({
             />
           </div>
 
-          <div className="flex items-center justify-between px-1 text-[11px] text-slate-500">
+          <div className="flex items-center justify-between px-1 text-[12px] text-[#8E8E93]">
             <span>
               {whiteboard?.updated_at
-                ? `Last saved by ${whiteboard.updated_by || 'Team'} · ${formatShortDate(whiteboard.updated_at)}`
-                : 'Sketch site layouts, well depths, or app flows'}
+                ? `Saved by ${whiteboard.updated_by || 'Team'} · ${formatShortDate(whiteboard.updated_at)}`
+                : 'Draw site layouts, well depths, or app flows'}
             </span>
-            <span className="font-semibold text-teal-700">{boardMsg}</span>
+            <span className="font-semibold text-[#248A3D]">{boardMsg}</span>
           </div>
         </div>
       )}

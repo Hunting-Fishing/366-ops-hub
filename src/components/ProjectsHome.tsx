@@ -2,11 +2,11 @@ import { useState } from 'react';
 import {
   ChevronRight,
   Download,
+  FolderKanban,
   LogOut,
   Plus,
   Settings,
   UserPlus,
-  X,
 } from 'lucide-react';
 import type {
   Currency,
@@ -21,6 +21,7 @@ import type {
 } from '../lib/types';
 import { formatMoney, supabase } from '../lib/supabase';
 import { downloadMasterExcel } from '../lib/excelExport';
+import InstallAppBanner from './InstallAppBanner';
 
 interface ProjectsHomeProps {
   projects: OpsProject[];
@@ -36,7 +37,7 @@ interface ProjectsHomeProps {
   onRefresh: () => Promise<void>;
 }
 
-const COLORS = ['#2563EB', '#0F766E', '#7C3AED', '#D97706', '#DC2626', '#0F172A'];
+const COLORS = ['#007AFF', '#0F766E', '#5856D6', '#FF9500', '#FF3B30', '#1C1C1E'];
 
 export default function ProjectsHome({
   projects,
@@ -57,7 +58,7 @@ export default function ProjectsHome({
   const [subtitle, setSubtitle] = useState('');
   const [region, setRegion] = useState('Philippines');
   const [currency, setCurrency] = useState<Currency>('PHP');
-  const [color, setColor] = useState('#0F766E');
+  const [color, setColor] = useState('#007AFF');
   const [saving, setSaving] = useState(false);
 
   const [displayNameDraft, setDisplayNameDraft] = useState(currentUser.display_name);
@@ -143,28 +144,31 @@ export default function ProjectsHome({
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F7FA] pb-12 safe-top safe-bottom">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
-        <div className="mx-auto flex max-w-2xl items-center justify-between">
+    <div className="min-h-screen bg-[#F2F2F7] pb-12 safe-top safe-bottom">
+      <header className="sticky top-0 z-20 border-b border-black/[0.08] bg-[#F2F2F7]/85 px-4 pb-3 pt-3 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-2xl items-end justify-between">
           <div>
-            <h1 className="text-lg font-bold tracking-tight text-slate-900">366 Ops Hub</h1>
-            <p className="text-xs text-slate-500">Signed in as {currentUser.display_name}</p>
+            <div className="text-[12px] font-medium text-[#8E8E93]">
+              366 Industries · {currentUser.display_name}
+            </div>
+            <h1 className="text-[28px] font-bold leading-tight tracking-tight text-[#1C1C1E]">
+              Projects
+            </h1>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handleExport}
-              className="flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 active:bg-slate-100"
-              title="Download Excel snapshot"
+              onClick={() => setShowNewProject(true)}
+              aria-label="New Project"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-[#007AFF] text-white shadow-sm active:opacity-80"
             >
-              <Download className="h-4 w-4 text-teal-700" />
-              <span>Excel</span>
+              <Plus className="h-5 w-5" />
             </button>
             <button
               type="button"
               onClick={() => setShowMenu(true)}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 active:bg-slate-100"
-              aria-label="Team & Settings"
+              aria-label="Settings"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#1C1C1E] shadow-sm active:opacity-70"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -173,58 +177,70 @@ export default function ProjectsHome({
       </header>
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-4">
+        <InstallAppBanner />
+
         <div className="grid grid-cols-3 gap-2.5">
-          <div className="rounded-2xl border border-slate-200 bg-white p-3">
-            <div className="text-[11px] font-medium text-slate-500">Open Tasks</div>
-            <div className="mt-0.5 text-xl font-bold text-slate-900">{openTaskCount}</div>
+          <div className="rounded-2xl bg-white p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+            <div className="text-[11px] font-medium text-[#8E8E93]">Open Tasks</div>
+            <div className="mt-0.5 text-[22px] font-bold tabular-nums text-[#1C1C1E]">
+              {openTaskCount}
+            </div>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-3">
-            <div className="text-[11px] font-medium text-slate-500">Open Permits</div>
-            <div className="mt-0.5 text-xl font-bold text-amber-700">{activePermitCount}</div>
+          <div className="rounded-2xl bg-white p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+            <div className="text-[11px] font-medium text-[#8E8E93]">Permits</div>
+            <div className="mt-0.5 text-[22px] font-bold tabular-nums text-[#FF9500]">
+              {activePermitCount}
+            </div>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-3">
-            <div className="text-[11px] font-medium text-slate-500">Logged Costs</div>
-            <div className="mt-0.5 text-xs font-bold text-slate-900">
+          <div className="rounded-2xl bg-white p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+            <div className="text-[11px] font-medium text-[#8E8E93]">Costs</div>
+            <div className="mt-0.5 truncate text-[13px] font-bold tabular-nums text-[#1C1C1E]">
               {formatMoney(totalPhp, 'PHP')}
             </div>
-            <div className="text-[11px] font-semibold text-slate-500">
+            <div className="truncate text-[12px] font-semibold tabular-nums text-[#8E8E93]">
               {formatMoney(totalUsd, 'USD')}
             </div>
           </div>
         </div>
 
-        <div className="space-y-3">
-          {projects.map((project) => {
-            const pTasks = tasks.filter((t) => t.project_id === project.id);
-            const doneCount = pTasks.filter((t) => t.is_completed).length;
-            const totalCount = pTasks.length;
-            const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
-            const pCosts = costs.filter((c) => c.project_id === project.id);
-            const pTotal = pCosts
-              .filter((c) => c.currency === project.default_currency)
-              .reduce((s, c) => s + Number(c.amount || 0), 0);
+        <div>
+          <div className="mb-2 px-1 text-[12px] font-semibold uppercase tracking-wide text-[#8E8E93]">
+            Active Businesses
+          </div>
+          <div className="space-y-2.5">
+            {projects.map((project) => {
+              const pTasks = tasks.filter((t) => t.project_id === project.id);
+              const doneCount = pTasks.filter((t) => t.is_completed).length;
+              const totalCount = pTasks.length;
+              const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
+              const pCosts = costs.filter((c) => c.project_id === project.id);
+              const pTotal = pCosts
+                .filter((c) => c.currency === project.default_currency)
+                .reduce((s, c) => s + Number(c.amount || 0), 0);
 
-            return (
-              <button
-                key={project.id}
-                type="button"
-                onClick={() => onSelectProject(project.id)}
-                className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition active:scale-[0.99]"
-              >
-                <div className="h-2 w-full" style={{ backgroundColor: project.accent_color }} />
-                <div className="flex items-center justify-between gap-3 p-4">
+              return (
+                <button
+                  key={project.id}
+                  type="button"
+                  onClick={() => onSelectProject(project.id)}
+                  className="flex w-full items-center gap-3.5 rounded-2xl bg-white p-4 text-left shadow-[0_1px_3px_rgba(0,0,0,0.06)] transition active:scale-[0.985]"
+                >
+                  <div
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-sm"
+                    style={{ backgroundColor: project.accent_color }}
+                  >
+                    <FolderKanban className="h-5 w-5" />
+                  </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-base font-bold text-slate-900">
-                        {project.name}
-                      </span>
+                    <div className="truncate text-[16px] font-semibold text-[#1C1C1E]">
+                      {project.name}
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-slate-500">
+                    <div className="mt-0.5 truncate text-[13px] text-[#8E8E93]">
                       {project.country_region}
                       {project.subtitle ? ` · ${project.subtitle}` : ''}
-                    </p>
-                    <div className="mt-3 flex items-center gap-3">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+                    </div>
+                    <div className="mt-2.5 flex items-center gap-2.5">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#E5E5EA]">
                         <div
                           className="h-full rounded-full transition-all"
                           style={{
@@ -233,191 +249,161 @@ export default function ProjectsHome({
                           }}
                         />
                       </div>
-                      <span className="text-xs font-semibold text-slate-600">
-                        {doneCount}/{totalCount} tasks
+                      <span className="text-[12px] font-medium tabular-nums text-[#8E8E93]">
+                        {doneCount}/{totalCount}
                       </span>
-                    </div>
-                    <div className="mt-2 flex items-center gap-3 text-xs text-slate-500">
-                      <span>
-                        Budget:{' '}
-                        <strong className="text-slate-800">
-                          {formatMoney(pTotal, project.default_currency)}
-                        </strong>
+                      <span className="text-[12px] font-semibold tabular-nums text-[#1C1C1E]">
+                        {formatMoney(pTotal, project.default_currency)}
                       </span>
                     </div>
                   </div>
-                  <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" />
-                </div>
-              </button>
-            );
-          })}
+                  <ChevronRight className="h-5 w-5 shrink-0 text-[#C7C7CC]" />
+                </button>
+              );
+            })}
+          </div>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setShowNewProject(true)}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white text-sm font-semibold text-slate-700 active:bg-slate-50"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Add New Business / Project</span>
-        </button>
       </main>
 
       {showNewProject && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4">
-          <div className="w-full max-w-md rounded-t-3xl bg-white p-5 sm:rounded-2xl safe-bottom">
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+          <div className="w-full max-w-md rounded-t-[24px] bg-[#F2F2F7] p-5 sm:rounded-[24px] safe-bottom">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">New Project</h2>
               <button
                 type="button"
                 onClick={() => setShowNewProject(false)}
-                className="rounded-lg p-1.5 text-slate-500"
+                className="text-[16px] text-[#007AFF]"
               >
-                <X className="h-5 w-5" />
+                Cancel
+              </button>
+              <h2 className="text-[17px] font-semibold text-[#1C1C1E]">New Project</h2>
+              <button
+                type="button"
+                disabled={saving || !name.trim()}
+                onClick={handleCreateProject}
+                className="text-[16px] font-semibold text-[#007AFF] disabled:opacity-40"
+              >
+                {saving ? 'Saving' : 'Add'}
               </button>
             </div>
             <form onSubmit={handleCreateProject} className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  Project Name
-                </label>
+              <div className="overflow-hidden rounded-2xl bg-white">
                 <input
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Solar Microgrid PH"
-                  className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
+                  placeholder="Project Name"
+                  className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  Short Description
-                </label>
                 <input
                   value={subtitle}
                   onChange={(e) => setSubtitle(e.target.value)}
-                  placeholder="Permits, equipment & launch"
-                  className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
+                  placeholder="Short Description"
+                  className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
                 />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">Region</label>
+                <div className="grid grid-cols-2 divide-x divide-black/[0.06]">
                   <input
                     value={region}
                     onChange={(e) => setRegion(e.target.value)}
-                    className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
+                    placeholder="Region"
+                    className="h-12 w-full px-4 text-[16px] outline-none"
                   />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Currency
-                  </label>
                   <select
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value as Currency)}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
+                    className="h-12 w-full bg-white px-4 text-[16px] outline-none"
                   >
                     <option value="PHP">PHP (₱)</option>
                     <option value="USD">USD ($)</option>
                   </select>
                 </div>
               </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-                  Header Color
-                </label>
-                <div className="flex gap-2.5">
+
+              <div className="rounded-2xl bg-white p-4">
+                <div className="mb-2.5 text-[13px] font-medium text-[#8E8E93]">Badge Color</div>
+                <div className="flex justify-between">
                   {COLORS.map((c) => (
                     <button
                       key={c}
                       type="button"
                       onClick={() => setColor(c)}
-                      className={`h-8 w-8 rounded-full transition ${color === c ? 'ring-2 ring-slate-900 ring-offset-2' : ''}`}
+                      className={`h-9 w-9 rounded-full transition ${
+                        color === c ? 'ring-2 ring-[#1C1C1E] ring-offset-2' : ''
+                      }`}
                       style={{ backgroundColor: c }}
                     />
                   ))}
                 </div>
               </div>
-              <button
-                type="submit"
-                disabled={saving}
-                className="mt-2 h-11 w-full rounded-xl bg-slate-900 text-sm font-semibold text-white disabled:opacity-50"
-              >
-                {saving ? 'Creating...' : 'Create Project'}
-              </button>
             </form>
           </div>
         </div>
       )}
 
       {showMenu && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
-          <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-2xl safe-bottom">
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+          <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-[24px] bg-[#F2F2F7] p-5 sm:rounded-[24px] safe-bottom">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">Team & Export</h2>
+              <span className="w-12" />
+              <h2 className="text-[17px] font-semibold text-[#1C1C1E]">Team &amp; Settings</h2>
               <button
                 type="button"
-                onClick={() => { setShowMenu(false); setMenuMsg(null); }}
-                className="rounded-lg p-1.5 text-slate-500"
+                onClick={() => {
+                  setShowMenu(false);
+                  setMenuMsg(null);
+                }}
+                className="text-[16px] font-semibold text-[#007AFF]"
               >
-                <X className="h-5 w-5" />
+                Done
               </button>
             </div>
 
             {menuMsg && (
-              <div className="mb-3 rounded-xl bg-teal-50 px-3 py-2 text-xs font-medium text-teal-800">
+              <div className="mb-3 rounded-xl bg-[#34C759]/15 px-3.5 py-2.5 text-[13px] font-medium text-[#248A3D]">
                 {menuMsg}
               </div>
             )}
 
             <div className="space-y-4">
-              <div className="rounded-xl border border-slate-200 p-3.5">
-                <div className="text-xs font-semibold text-slate-500">
-                  Your Name (stamped on checkmarks)
+              <div className="rounded-2xl bg-white p-4">
+                <div className="mb-2 text-[12px] font-semibold uppercase text-[#8E8E93]">
+                  Your Stamp Name
                 </div>
-                <div className="mt-2 flex gap-2">
+                <div className="flex gap-2">
                   <input
                     value={displayNameDraft}
                     onChange={(e) => setDisplayNameDraft(e.target.value)}
-                    className="h-10 flex-1 rounded-xl border border-slate-200 px-3 text-sm"
+                    className="h-11 flex-1 rounded-xl bg-[#F2F2F7] px-3 text-[16px] outline-none"
                   />
                   <button
                     type="button"
                     onClick={handleSaveProfile}
-                    className="h-10 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white"
+                    className="h-11 rounded-xl bg-[#007AFF] px-4 text-[14px] font-semibold text-white"
                   >
                     Save
                   </button>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleExport}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-teal-700 text-sm font-semibold text-white"
-              >
-                <Download className="h-4 w-4" />
-                <span>Download Master Excel (.xlsx)</span>
-              </button>
-
               {currentUser.role === 'admin' && (
-                <div className="rounded-xl border border-slate-200 p-3.5">
-                  <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                    <UserPlus className="h-4 w-4 text-teal-700" />
+                <div className="rounded-2xl bg-white p-4">
+                  <div className="mb-2.5 flex items-center gap-1.5 text-[12px] font-semibold uppercase text-[#8E8E93]">
+                    <UserPlus className="h-4 w-4 text-[#007AFF]" />
                     <span>Authorized Team Members</span>
                   </div>
-                  <div className="mb-3 space-y-1.5">
+                  <div className="mb-3 divide-y divide-black/[0.06] rounded-xl bg-[#F2F2F7]">
                     {teamMembers.map((m) => (
                       <div
                         key={m.email}
-                        className="flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs"
+                        className="flex items-center justify-between px-3 py-2.5 text-[13px]"
                       >
-                        <div>
-                          <span className="font-semibold text-slate-800">{m.display_name}</span>
-                          <span className="ml-1.5 text-slate-500">{m.email}</span>
+                        <div className="min-w-0 truncate">
+                          <span className="font-semibold text-[#1C1C1E]">{m.display_name}</span>
+                          <span className="ml-1.5 text-[#8E8E93]">{m.email}</span>
                         </div>
-                        <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-600">
+                        <span className="ml-2 rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold uppercase text-[#8E8E93]">
                           {m.role}
                         </span>
                       </div>
@@ -430,18 +416,18 @@ export default function ProjectsHome({
                       value={newMemberEmail}
                       onChange={(e) => setNewMemberEmail(e.target.value)}
                       placeholder="Partner / Staff email"
-                      className="h-10 w-full rounded-xl border border-slate-200 px-3 text-xs"
+                      className="h-11 w-full rounded-xl bg-[#F2F2F7] px-3 text-[16px] outline-none"
                     />
                     <div className="flex gap-2">
                       <input
                         value={newMemberName}
                         onChange={(e) => setNewMemberName(e.target.value)}
-                        placeholder="Display name (e.g. Marco)"
-                        className="h-10 flex-1 rounded-xl border border-slate-200 px-3 text-xs"
+                        placeholder="Display name"
+                        className="h-11 flex-1 rounded-xl bg-[#F2F2F7] px-3 text-[16px] outline-none"
                       />
                       <button
                         type="submit"
-                        className="h-10 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white"
+                        className="h-11 rounded-xl bg-[#007AFF] px-4 text-[14px] font-semibold text-white"
                       >
                         Allow
                       </button>
@@ -450,14 +436,24 @@ export default function ProjectsHome({
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => supabase.auth.signOut()}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 text-sm font-semibold text-red-700"
-              >
-                <LogOut className="h-4 w-4" />
-                <span>Sign Out</span>
-              </button>
+              <div className="divide-y divide-black/[0.06] overflow-hidden rounded-2xl bg-white">
+                <button
+                  type="button"
+                  onClick={handleExport}
+                  className="flex h-12 w-full items-center justify-between px-4 text-[15px] font-medium text-[#007AFF] active:bg-[#F2F2F7]"
+                >
+                  <span>Download Excel Backup (.xlsx)</span>
+                  <Download className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => supabase.auth.signOut()}
+                  className="flex h-12 w-full items-center justify-between px-4 text-[15px] font-medium text-[#FF3B30] active:bg-[#F2F2F7]"
+                >
+                  <span>Sign Out</span>
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           </div>
         </div>

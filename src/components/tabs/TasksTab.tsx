@@ -1,12 +1,5 @@
 import { useState } from 'react';
-import {
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Plus,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import type {
   OpsProject,
   OpsTask,
@@ -189,7 +182,7 @@ export default function TasksTab({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+        <div className="grid flex-1 grid-cols-4 gap-0.5 rounded-[10px] bg-[#767680]/15 p-0.5 text-[12px] font-semibold">
           {(
             [
               ['all', 'All'],
@@ -202,10 +195,8 @@ export default function TasksTab({
               key={key}
               type="button"
               onClick={() => setFilter(key)}
-              className={`h-9 shrink-0 rounded-full px-3.5 text-xs font-semibold transition ${
-                filter === key
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-white text-slate-600 ring-1 ring-slate-200'
+              className={`h-8 rounded-[8px] transition ${
+                filter === key ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#3C3C43]/70'
               }`}
             >
               {label}
@@ -216,17 +207,16 @@ export default function TasksTab({
         <button
           type="button"
           onClick={() => setShowAddTask(true)}
-          className="flex h-9 shrink-0 items-center gap-1 rounded-full px-3.5 text-xs font-semibold text-white shadow-sm"
-          style={{ backgroundColor: project.accent_color }}
+          className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-[#007AFF] px-3.5 text-[13px] font-semibold text-white active:opacity-80"
         >
           <Plus className="h-4 w-4" />
-          <span>Add</span>
+          <span>New</span>
         </button>
       </div>
 
       {filteredTasks.length === 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
-          No items here yet. Tap <strong>+ Add</strong> to create one.
+        <div className="rounded-2xl bg-white p-6 text-center text-[14px] text-[#8E8E93] shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+          No items here yet. Tap <strong>+ New</strong> to add one.
         </div>
       )}
 
@@ -235,26 +225,28 @@ export default function TasksTab({
         const taskSections = sections
           .filter((s) => s.task_id === task.id)
           .sort((a, b) => a.sort_order - b.sort_order);
-        const taskSteps = steps.filter((st) => st.project_id === project.id && taskSections.some((s) => s.id === st.section_id));
+        const taskSteps = steps.filter(
+          (st) => st.project_id === project.id && taskSections.some((s) => s.id === st.section_id)
+        );
         const doneSteps = taskSteps.filter((st) => st.is_completed).length;
 
         return (
           <div
             key={task.id}
-            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+            className="overflow-hidden rounded-2xl bg-white shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
           >
-            <div className="flex items-start gap-3 p-3.5">
+            <div className="flex items-start gap-3 p-4">
               <button
                 type="button"
                 onClick={() => handleToggleTaskComplete(task)}
-                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 transition ${
+                className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition ${
                   task.is_completed
-                    ? 'border-emerald-600 bg-emerald-600 text-white'
-                    : 'border-slate-300 bg-white'
+                    ? 'border-[#34C759] bg-[#34C759] text-white'
+                    : 'border-[#C7C7CC] bg-white'
                 }`}
                 aria-label="Toggle task complete"
               >
-                {task.is_completed && <Check className="h-4 w-4 stroke-[3]" />}
+                {task.is_completed && <Check className="h-3.5 w-3.5 stroke-[3]" />}
               </button>
 
               <button
@@ -264,22 +256,22 @@ export default function TasksTab({
               >
                 <div className="flex items-center gap-2">
                   <span
-                    className={`text-sm font-bold leading-snug ${
-                      task.is_completed ? 'text-slate-400 line-through' : 'text-slate-900'
+                    className={`text-[15px] font-semibold leading-snug ${
+                      task.is_completed ? 'text-[#8E8E93] line-through' : 'text-[#1C1C1E]'
                     }`}
                   >
                     {task.title}
                   </span>
                   {task.category === 'permit' && (
-                    <span className="shrink-0 rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800 ring-1 ring-amber-200">
+                    <span className="shrink-0 rounded-md bg-[#FF9500]/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#C93400]">
                       Permit
                     </span>
                   )}
                 </div>
 
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-[#8E8E93]">
                   {taskSections.length > 0 && (
-                    <span>
+                    <span className="tabular-nums">
                       {taskSections.length} sections · {doneSteps}/{taskSteps.length} steps
                     </span>
                   )}
@@ -294,7 +286,7 @@ export default function TasksTab({
                           date: toInputDate(task.completed_at),
                         });
                       }}
-                      className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200"
+                      className="inline-flex items-center gap-1 rounded-full bg-[#34C759]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#248A3D]"
                     >
                       ✓ {task.completed_by || 'Team'} · {formatShortDate(task.completed_at)}
                     </span>
@@ -305,26 +297,25 @@ export default function TasksTab({
               <button
                 type="button"
                 onClick={() => toggleTaskExpand(task.id)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#8E8E93]"
               >
-                {isOpen ? <ChevronDown className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
+                {isOpen ? (
+                  <ChevronDown className="h-5 w-5" />
+                ) : (
+                  <ChevronRight className="h-5 w-5" />
+                )}
               </button>
             </div>
 
             {isOpen && (
-              <div className="space-y-3 border-t border-slate-100 bg-slate-50/70 p-3.5">
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Task Notes
-                  </label>
-                  <textarea
-                    rows={2}
-                    defaultValue={task.notes}
-                    onBlur={(e) => handleSaveTaskNotes(task.id, e.target.value)}
-                    placeholder="Add quick notes..."
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-teal-600"
-                  />
-                </div>
+              <div className="space-y-3 border-t border-black/[0.06] bg-[#F2F2F7]/65 p-3.5">
+                <textarea
+                  rows={2}
+                  defaultValue={task.notes}
+                  onBlur={(e) => handleSaveTaskNotes(task.id, e.target.value)}
+                  placeholder="Task notes..."
+                  className="w-full rounded-xl bg-white px-3.5 py-2.5 text-[16px] text-[#1C1C1E] outline-none placeholder:text-[#8E8E93]"
+                />
 
                 <div className="space-y-2">
                   {taskSections.map((sec) => {
@@ -335,54 +326,51 @@ export default function TasksTab({
                     const secOpen = expandedSections[sec.id] !== false;
 
                     return (
-                      <div
-                        key={sec.id}
-                        className="overflow-hidden rounded-xl border border-slate-200 bg-white"
-                      >
+                      <div key={sec.id} className="overflow-hidden rounded-2xl bg-white">
                         <button
                           type="button"
                           onClick={() => toggleSectionExpand(sec.id)}
-                          className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
+                          className="flex w-full items-center justify-between gap-2 px-3.5 py-3 text-left"
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-xs font-bold text-slate-800">
+                            <div className="truncate text-[14px] font-semibold text-[#1C1C1E]">
                               {sec.title}
                             </div>
                             {sec.notes && (
-                              <div className="truncate text-[11px] text-slate-500">{sec.notes}</div>
+                              <div className="truncate text-[12px] text-[#8E8E93]">{sec.notes}</div>
                             )}
                           </div>
-                          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                          <span className="shrink-0 rounded-full bg-[#F2F2F7] px-2.5 py-0.5 text-[12px] font-semibold tabular-nums text-[#8E8E93]">
                             {secDone}/{secSteps.length}
                           </span>
                           {secOpen ? (
-                            <ChevronDown className="h-4 w-4 text-slate-400" />
+                            <ChevronDown className="h-4 w-4 text-[#8E8E93]" />
                           ) : (
-                            <ChevronRight className="h-4 w-4 text-slate-400" />
+                            <ChevronRight className="h-4 w-4 text-[#8E8E93]" />
                           )}
                         </button>
 
                         {secOpen && (
-                          <div className="space-y-2 border-t border-slate-100 px-3 py-2.5">
+                          <div className="divide-y divide-black/[0.06] border-t border-black/[0.06] px-3.5">
                             {secSteps.map((st) => (
-                              <div key={st.id} className="flex items-start gap-2.5">
+                              <div key={st.id} className="flex items-start gap-3 py-2.5">
                                 <button
                                   type="button"
                                   onClick={() => handleToggleStepComplete(st)}
-                                  className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition ${
+                                  className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
                                     st.is_completed
-                                      ? 'border-emerald-600 bg-emerald-600 text-white'
-                                      : 'border-slate-300 bg-white'
+                                      ? 'border-[#34C759] bg-[#34C759] text-white'
+                                      : 'border-[#C7C7CC] bg-white'
                                   }`}
                                 >
-                                  {st.is_completed && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                                  {st.is_completed && <Check className="h-3 w-3 stroke-[3]" />}
                                 </button>
                                 <div className="min-w-0 flex-1">
                                   <div
-                                    className={`text-xs font-medium ${
+                                    className={`text-[14px] leading-snug ${
                                       st.is_completed
-                                        ? 'text-slate-400 line-through'
-                                        : 'text-slate-800'
+                                        ? 'text-[#8E8E93] line-through'
+                                        : 'text-[#1C1C1E]'
                                     }`}
                                   >
                                     {st.title}
@@ -398,7 +386,7 @@ export default function TasksTab({
                                           date: toInputDate(st.completed_at),
                                         })
                                       }
-                                      className="mt-0.5 inline-block rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800"
+                                      className="mt-1 inline-block rounded-full bg-[#34C759]/15 px-2 py-0.5 text-[11px] font-semibold text-[#248A3D]"
                                     >
                                       ✓ {st.completed_by || 'Team'} ·{' '}
                                       {formatShortDate(st.completed_at)}
@@ -408,7 +396,7 @@ export default function TasksTab({
                               </div>
                             ))}
 
-                            <div className="flex gap-1.5 pt-1">
+                            <div className="flex items-center gap-2 py-2.5">
                               <input
                                 value={stepDrafts[sec.id] || ''}
                                 onChange={(e) =>
@@ -420,13 +408,13 @@ export default function TasksTab({
                                     handleAddStep(sec.id);
                                   }
                                 }}
-                                placeholder="+ Add step to this section..."
-                                className="h-9 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs outline-none focus:border-teal-600 focus:bg-white"
+                                placeholder="+ Add step..."
+                                className="h-10 flex-1 rounded-xl bg-[#F2F2F7] px-3 text-[16px] outline-none placeholder:text-[#8E8E93]"
                               />
                               <button
                                 type="button"
                                 onClick={() => handleAddStep(sec.id)}
-                                className="h-9 rounded-lg bg-slate-800 px-3 text-xs font-semibold text-white"
+                                className="h-10 rounded-xl bg-[#007AFF] px-3.5 text-[14px] font-semibold text-white"
                               >
                                 Add
                               </button>
@@ -444,19 +432,19 @@ export default function TasksTab({
                       value={newSectionTitle}
                       onChange={(e) => setNewSectionTitle(e.target.value)}
                       placeholder={`Section ${taskSections.length + 1}: ...`}
-                      className="h-9 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs"
+                      className="h-10 flex-1 rounded-xl bg-white px-3 text-[16px] outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => handleAddSection(task.id)}
-                      className="h-9 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white"
+                      className="h-10 rounded-xl bg-[#007AFF] px-3.5 text-[14px] font-semibold text-white"
                     >
                       Save
                     </button>
                     <button
                       type="button"
                       onClick={() => setAddingSectionTaskId(null)}
-                      className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-600"
+                      className="h-10 rounded-xl bg-white px-3 text-[14px] text-[#8E8E93]"
                     >
                       Cancel
                     </button>
@@ -469,17 +457,17 @@ export default function TasksTab({
                         setAddingSectionTaskId(task.id);
                         setNewSectionTitle(`Section ${taskSections.length + 1}: `);
                       }}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700"
+                      className="inline-flex items-center gap-1 text-[14px] font-semibold text-[#007AFF]"
                     >
-                      <Plus className="h-3.5 w-3.5" />
+                      <Plus className="h-4 w-4" />
                       <span>Add Section</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteTask(task.id)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-red-600"
+                      className="inline-flex items-center gap-1 text-[13px] font-medium text-[#FF3B30]"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" />
                       <span>Delete</span>
                     </button>
                   </div>
@@ -491,37 +479,51 @@ export default function TasksTab({
       })}
 
       {showAddTask && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
-          <div className="w-full max-w-md rounded-t-3xl bg-white p-5 sm:rounded-2xl safe-bottom">
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+          <div className="w-full max-w-md rounded-t-[24px] bg-[#F2F2F7] p-5 sm:rounded-[24px] safe-bottom">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">New Task / Permit</h2>
               <button
                 type="button"
                 onClick={() => setShowAddTask(false)}
-                className="rounded-lg p-1.5 text-slate-500"
+                className="text-[16px] text-[#007AFF]"
               >
-                <X className="h-5 w-5" />
+                Cancel
+              </button>
+              <h2 className="text-[17px] font-semibold text-[#1C1C1E]">New Task</h2>
+              <button
+                type="button"
+                disabled={!newTitle.trim()}
+                onClick={handleAddTask}
+                className="text-[16px] font-semibold text-[#007AFF] disabled:opacity-40"
+              >
+                Add
               </button>
             </div>
             <form onSubmit={handleAddTask} className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">Title</label>
+              <div className="overflow-hidden rounded-2xl bg-white">
                 <input
                   required
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g. NWRB Drilling Permit Application"
-                  className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
+                  placeholder="Title (e.g. NWRB Drilling Permit)"
+                  className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
+                />
+                <textarea
+                  rows={3}
+                  value={newNotes}
+                  onChange={(e) => setNewNotes(e.target.value)}
+                  placeholder="Notes (optional)"
+                  className="w-full px-4 py-3 text-[16px] outline-none"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2">
+
+              <div className="grid grid-cols-2 gap-0.5 rounded-[10px] bg-[#767680]/15 p-0.5 text-[14px] font-semibold">
                 <button
                   type="button"
                   onClick={() => setNewCategory('task')}
-                  className={`h-10 rounded-xl text-xs font-semibold ring-1 ${
-                    newCategory === 'task'
-                      ? 'bg-slate-900 text-white ring-slate-900'
-                      : 'bg-white text-slate-700 ring-slate-200'
+                  className={`h-9 rounded-[8px] ${
+                    newCategory === 'task' ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#8E8E93]'
                   }`}
                 >
                   To-Do Task
@@ -529,88 +531,66 @@ export default function TasksTab({
                 <button
                   type="button"
                   onClick={() => setNewCategory('permit')}
-                  className={`h-10 rounded-xl text-xs font-semibold ring-1 ${
+                  className={`h-9 rounded-[8px] ${
                     newCategory === 'permit'
-                      ? 'bg-amber-600 text-white ring-amber-600'
-                      : 'bg-white text-slate-700 ring-slate-200'
+                      ? 'bg-white text-[#C93400] shadow-sm'
+                      : 'text-[#8E8E93]'
                   }`}
                 >
                   Permit / Filing
                 </button>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">Notes</label>
-                <textarea
-                  rows={2}
-                  value={newNotes}
-                  onChange={(e) => setNewNotes(e.target.value)}
-                  placeholder="Optional requirements or reminders..."
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                />
-              </div>
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+
+              <label className="flex items-center justify-between rounded-2xl bg-white px-4 py-3 text-[14px] font-medium text-[#1C1C1E]">
+                <span>Include Section 1, 2 &amp; 3</span>
                 <input
                   type="checkbox"
                   checked={createDefaultSections}
                   onChange={(e) => setCreateDefaultSections(e.target.checked)}
-                  className="h-4 w-4 rounded"
+                  className="h-5 w-5 accent-[#007AFF]"
                 />
-                <span>Start with expandable Section 1, Section 2, Section 3</span>
               </label>
-              <button
-                type="submit"
-                className="h-11 w-full rounded-xl bg-slate-900 text-sm font-semibold text-white"
-              >
-                Create
-              </button>
             </form>
           </div>
         </div>
       )}
 
       {stampTarget && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
-          <div className="w-full max-w-sm rounded-t-3xl bg-white p-5 sm:rounded-2xl safe-bottom">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">Edit Completion Stamp</h2>
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+          <div className="w-full max-w-sm rounded-t-[24px] bg-[#F2F2F7] p-5 sm:rounded-[24px] safe-bottom">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
+            <div className="mb-4 flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setStampTarget(null)}
-                className="rounded-lg p-1.5 text-slate-500"
+                className="text-[16px] text-[#007AFF]"
               >
-                <X className="h-5 w-5" />
+                Cancel
+              </button>
+              <h2 className="text-[17px] font-semibold text-[#1C1C1E]">Completed Stamp</h2>
+              <button
+                type="button"
+                onClick={handleSaveStamp}
+                className="text-[16px] font-semibold text-[#007AFF]"
+              >
+                Save
               </button>
             </div>
-            <form onSubmit={handleSaveStamp} className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  Completed By
-                </label>
-                <input
-                  required
-                  value={stampTarget.by}
-                  onChange={(e) => setStampTarget({ ...stampTarget, by: e.target.value })}
-                  className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  Completion Date
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={stampTarget.date}
-                  onChange={(e) => setStampTarget({ ...stampTarget, date: e.target.value })}
-                  className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
-                />
-              </div>
-              <button
-                type="submit"
-                className="h-11 w-full rounded-xl bg-emerald-700 text-sm font-semibold text-white"
-              >
-                Update Stamp
-              </button>
+            <form onSubmit={handleSaveStamp} className="overflow-hidden rounded-2xl bg-white">
+              <input
+                required
+                value={stampTarget.by}
+                onChange={(e) => setStampTarget({ ...stampTarget, by: e.target.value })}
+                placeholder="Completed by"
+                className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
+              />
+              <input
+                type="date"
+                required
+                value={stampTarget.date}
+                onChange={(e) => setStampTarget({ ...stampTarget, date: e.target.value })}
+                className="h-12 w-full px-4 text-[16px] outline-none"
+              />
             </form>
           </div>
         </div>

@@ -1,14 +1,5 @@
 import { useState } from 'react';
-import {
-  Check,
-  ExternalLink,
-  Mail,
-  MapPin,
-  Phone,
-  Plus,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Check, ExternalLink, Mail, MapPin, Phone, Plus, Trash2 } from 'lucide-react';
 import type {
   Currency,
   OpsContact,
@@ -179,7 +170,7 @@ export default function DirectoryTab({
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-200/70 p-1 text-xs font-semibold">
+      <div className="grid grid-cols-3 gap-0.5 rounded-[10px] bg-[#767680]/15 p-0.5 text-[13px] font-semibold">
         {(
           [
             ['permits', `Permits (${permits.length})`],
@@ -191,8 +182,8 @@ export default function DirectoryTab({
             key={key}
             type="button"
             onClick={() => setSegment(key)}
-            className={`h-9 rounded-xl transition ${
-              segment === key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+            className={`h-8 rounded-[8px] transition ${
+              segment === key ? 'bg-white text-[#1C1C1E] shadow-sm' : 'text-[#3C3C43]/70'
             }`}
           >
             {label}
@@ -201,46 +192,48 @@ export default function DirectoryTab({
       </div>
 
       {segment === 'permits' && (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <div className="flex justify-end">
             <button
               type="button"
               onClick={() => setShowPermitModal(true)}
-              className="flex h-9 items-center gap-1 rounded-full px-3.5 text-xs font-semibold text-white"
-              style={{ backgroundColor: project.accent_color }}
+              className="flex h-9 items-center gap-1 rounded-full bg-[#007AFF] px-3.5 text-[13px] font-semibold text-white active:opacity-80"
             >
               <Plus className="h-4 w-4" />
               <span>Add Permit</span>
             </button>
           </div>
           {permits.map((p) => (
-            <div key={p.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+            <div
+              key={p.id}
+              className="rounded-2xl bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
+            >
               <div className="flex items-start gap-3">
                 <button
                   type="button"
                   onClick={() => handleTogglePermit(p)}
-                  className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 ${
+                  className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${
                     p.is_completed
-                      ? 'border-emerald-600 bg-emerald-600 text-white'
-                      : 'border-slate-300 bg-white'
+                      ? 'border-[#34C759] bg-[#34C759] text-white'
+                      : 'border-[#C7C7CC] bg-white'
                   }`}
                 >
-                  {p.is_completed && <Check className="h-4 w-4 stroke-[3]" />}
+                  {p.is_completed && <Check className="h-3.5 w-3.5 stroke-[3]" />}
                 </button>
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm font-bold text-slate-900">{p.title}</div>
-                  {p.agency && <div className="text-xs text-slate-500">Agency: {p.agency}</div>}
+                  <div className="text-[15px] font-semibold text-[#1C1C1E]">{p.title}</div>
+                  {p.agency && <div className="text-[13px] text-[#8E8E93]">Agency: {p.agency}</div>}
                   {p.fee_estimate != null && (
-                    <div className="mt-0.5 text-xs font-semibold text-slate-700">
+                    <div className="mt-0.5 text-[13px] font-semibold tabular-nums text-[#1C1C1E]">
                       Est. Fee: {formatMoney(p.fee_estimate, p.fee_currency)}
                     </div>
                   )}
-                  {p.notes && <p className="mt-1 text-xs text-slate-600">{p.notes}</p>}
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  {p.notes && <p className="mt-1 text-[13px] text-[#3C3C43]">{p.notes}</p>}
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                     <select
                       value={p.status}
                       onChange={(e) => handlePermitStatusChange(p, e.target.value as TaskStatus)}
-                      className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-semibold text-slate-700"
+                      className="h-8 rounded-lg bg-[#F2F2F7] px-2.5 text-[13px] font-semibold text-[#1C1C1E] outline-none"
                     >
                       {PERMIT_STATUSES.map((s) => (
                         <option key={s.value} value={s.value}>
@@ -249,7 +242,7 @@ export default function DirectoryTab({
                       ))}
                     </select>
                     {p.is_completed && p.completed_at && (
-                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                      <span className="rounded-full bg-[#34C759]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#248A3D]">
                         ✓ {p.completed_by || 'Team'} · {formatShortDate(p.completed_at)}
                       </span>
                     )}
@@ -262,24 +255,26 @@ export default function DirectoryTab({
       )}
 
       {segment === 'people' && (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <div className="flex justify-end">
             <button
               type="button"
               onClick={() => setShowContactModal(true)}
-              className="flex h-9 items-center gap-1 rounded-full px-3.5 text-xs font-semibold text-white"
-              style={{ backgroundColor: project.accent_color }}
+              className="flex h-9 items-center gap-1 rounded-full bg-[#007AFF] px-3.5 text-[13px] font-semibold text-white active:opacity-80"
             >
               <Plus className="h-4 w-4" />
               <span>Add Person</span>
             </button>
           </div>
           {contacts.map((c) => (
-            <div key={c.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+            <div
+              key={c.id}
+              className="rounded-2xl bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
+            >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-sm font-bold text-slate-900">{c.name}</div>
-                  {c.role_org && <div className="text-xs font-medium text-slate-500">{c.role_org}</div>}
+                  <div className="text-[16px] font-semibold text-[#1C1C1E]">{c.name}</div>
+                  {c.role_org && <div className="text-[13px] text-[#8E8E93]">{c.role_org}</div>}
                 </div>
                 <button
                   type="button"
@@ -288,17 +283,17 @@ export default function DirectoryTab({
                     await supabase.from('contacts').delete().eq('id', c.id);
                     await onRefresh();
                   }}
-                  className="p-1 text-slate-400 hover:text-red-600"
+                  className="p-1 text-[#C7C7CC] hover:text-[#FF3B30]"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
-              {c.notes && <p className="mt-1.5 text-xs text-slate-600">{c.notes}</p>}
-              <div className="mt-2.5 flex flex-wrap gap-2">
+              {c.notes && <p className="mt-1.5 text-[13px] text-[#3C3C43]">{c.notes}</p>}
+              <div className="mt-3 flex flex-wrap gap-2">
                 {c.phone && (
                   <a
                     href={`tel:${c.phone}`}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-teal-50 px-3 text-xs font-semibold text-teal-800"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#34C759]/15 px-3.5 text-[13px] font-semibold text-[#248A3D]"
                   >
                     <Phone className="h-3.5 w-3.5" />
                     <span>{c.phone}</span>
@@ -307,7 +302,7 @@ export default function DirectoryTab({
                 {c.email && (
                   <a
                     href={`mailto:${c.email}`}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-100 px-3 text-xs font-semibold text-slate-700"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#007AFF]/12 px-3.5 text-[13px] font-semibold text-[#007AFF]"
                   >
                     <Mail className="h-3.5 w-3.5" />
                     <span>{c.email}</span>
@@ -320,13 +315,12 @@ export default function DirectoryTab({
       )}
 
       {segment === 'places' && (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <div className="flex justify-end">
             <button
               type="button"
               onClick={() => setShowLocationModal(true)}
-              className="flex h-9 items-center gap-1 rounded-full px-3.5 text-xs font-semibold text-white"
-              style={{ backgroundColor: project.accent_color }}
+              className="flex h-9 items-center gap-1 rounded-full bg-[#007AFF] px-3.5 text-[13px] font-semibold text-white active:opacity-80"
             >
               <Plus className="h-4 w-4" />
               <span>Add Place</span>
@@ -337,13 +331,13 @@ export default function DirectoryTab({
             return (
               <div
                 key={loc.id}
-                className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm"
+                className="rounded-2xl bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-sm font-bold text-slate-900">{loc.name}</div>
+                    <div className="text-[16px] font-semibold text-[#1C1C1E]">{loc.name}</div>
                     {loc.address && (
-                      <div className="mt-0.5 flex items-start gap-1 text-xs text-slate-500">
+                      <div className="mt-0.5 flex items-start gap-1 text-[13px] text-[#8E8E93]">
                         <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <span>{loc.address}</span>
                       </div>
@@ -356,22 +350,22 @@ export default function DirectoryTab({
                       await supabase.from('locations').delete().eq('id', loc.id);
                       await onRefresh();
                     }}
-                    className="p-1 text-slate-400 hover:text-red-600"
+                    className="p-1 text-[#C7C7CC] hover:text-[#FF3B30]"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
 
-                <div className="mt-2.5 flex flex-wrap gap-1">
+                <div className="mt-3 flex flex-wrap gap-1.5">
                   {WEEK_DAYS.map((day) => {
                     const open = (loc.open_days || []).includes(day);
                     return (
                       <span
                         key={day}
-                        className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
                           open
-                            ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                            : 'bg-slate-100 text-slate-400'
+                            ? 'bg-[#34C759]/15 text-[#248A3D]'
+                            : 'bg-[#F2F2F7] text-[#C7C7CC]'
                         }`}
                       >
                         {day}
@@ -381,28 +375,28 @@ export default function DirectoryTab({
                 </div>
 
                 {loc.open_hours && (
-                  <div className="mt-1.5 text-xs font-semibold text-slate-700">
+                  <div className="mt-2 text-[13px] font-semibold text-[#1C1C1E]">
                     Hours: {loc.open_hours}
                   </div>
                 )}
-                {loc.notes && <p className="mt-1 text-xs text-slate-600">{loc.notes}</p>}
+                {loc.notes && <p className="mt-1 text-[13px] text-[#3C3C43]">{loc.notes}</p>}
 
-                <div className="mt-2.5 flex flex-wrap gap-2">
+                <div className="mt-3 flex flex-wrap gap-2">
                   {href && (
                     <a
                       href={href}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#007AFF] px-3.5 text-[13px] font-semibold text-white"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
-                      <span>Open Link / Map</span>
+                      <span>Open Maps / Portal</span>
                     </a>
                   )}
                   {loc.phone && (
                     <a
                       href={`tel:${loc.phone}`}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-teal-50 px-3 text-xs font-semibold text-teal-800"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#34C759]/15 px-3.5 text-[13px] font-semibold text-[#248A3D]"
                     >
                       <Phone className="h-3.5 w-3.5" />
                       <span>{loc.phone}</span>
@@ -416,33 +410,46 @@ export default function DirectoryTab({
       )}
 
       {showPermitModal && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
-          <div className="w-full max-w-md rounded-t-3xl bg-white p-5 sm:rounded-2xl safe-bottom">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-bold">New Permit / Accreditation</h2>
-              <button type="button" onClick={() => setShowPermitModal(false)}>
-                <X className="h-5 w-5 text-slate-500" />
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+          <div className="w-full max-w-md rounded-t-[24px] bg-[#F2F2F7] p-5 sm:rounded-[24px] safe-bottom">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
+            <div className="mb-4 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setShowPermitModal(false)}
+                className="text-[16px] text-[#007AFF]"
+              >
+                Cancel
+              </button>
+              <h2 className="text-[17px] font-semibold text-[#1C1C1E]">New Permit</h2>
+              <button
+                type="button"
+                disabled={!pTitle.trim()}
+                onClick={handleCreatePermit}
+                className="text-[16px] font-semibold text-[#007AFF] disabled:opacity-40"
+              >
+                Save
               </button>
             </div>
-            <form onSubmit={handleCreatePermit} className="space-y-3">
+            <form onSubmit={handleCreatePermit} className="overflow-hidden rounded-2xl bg-white">
               <input
                 required
                 value={pTitle}
                 onChange={(e) => setPTitle(e.target.value)}
                 placeholder="Permit name (e.g. DENR ECC / CNC)"
-                className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
+                className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
               />
               <input
                 value={pAgency}
                 onChange={(e) => setPAgency(e.target.value)}
                 placeholder="Agency (e.g. NWRB, LTO, DTI)"
-                className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
+                className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
               />
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 divide-x divide-black/[0.06] border-b border-black/[0.06]">
                 <select
                   value={pCurrency}
                   onChange={(e) => setPCurrency(e.target.value as Currency)}
-                  className="h-11 rounded-xl border border-slate-200 bg-white px-2 text-sm"
+                  className="h-12 bg-white px-3 text-[16px] outline-none"
                 >
                   <option value="PHP">PHP</option>
                   <option value="USD">USD</option>
@@ -453,109 +460,152 @@ export default function DirectoryTab({
                   value={pFee}
                   onChange={(e) => setPFee(e.target.value)}
                   placeholder="Est. fee"
-                  className="col-span-2 h-11 rounded-xl border border-slate-200 px-3 text-sm"
+                  className="col-span-2 h-12 px-4 text-[16px] outline-none"
                 />
               </div>
               <textarea
-                rows={2}
+                rows={3}
                 value={pNotes}
                 onChange={(e) => setPNotes(e.target.value)}
-                placeholder="Requirements / notes..."
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                placeholder="Requirements / notes"
+                className="w-full px-4 py-3 text-[16px] outline-none"
               />
-              <button
-                type="submit"
-                className="h-11 w-full rounded-xl bg-slate-900 text-sm font-semibold text-white"
-              >
-                Save Permit
-              </button>
             </form>
           </div>
         </div>
       )}
 
       {showContactModal && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
-          <div className="w-full max-w-md rounded-t-3xl bg-white p-5 sm:rounded-2xl safe-bottom">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-bold">Add Person (Who to Talk To)</h2>
-              <button type="button" onClick={() => setShowContactModal(false)}>
-                <X className="h-5 w-5 text-slate-500" />
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+          <div className="w-full max-w-md rounded-t-[24px] bg-[#F2F2F7] p-5 sm:rounded-[24px] safe-bottom">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
+            <div className="mb-4 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setShowContactModal(false)}
+                className="text-[16px] text-[#007AFF]"
+              >
+                Cancel
+              </button>
+              <h2 className="text-[17px] font-semibold text-[#1C1C1E]">Add Person</h2>
+              <button
+                type="button"
+                disabled={!cName.trim()}
+                onClick={handleCreateContact}
+                className="text-[16px] font-semibold text-[#007AFF] disabled:opacity-40"
+              >
+                Save
               </button>
             </div>
-            <form onSubmit={handleCreateContact} className="space-y-3">
+            <form onSubmit={handleCreateContact} className="overflow-hidden rounded-2xl bg-white">
               <input
                 required
                 value={cName}
                 onChange={(e) => setCName(e.target.value)}
                 placeholder="Name"
-                className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
+                className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
               />
               <input
                 value={cRole}
                 onChange={(e) => setCRole(e.target.value)}
                 placeholder="Role / Agency / Company"
-                className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
+                className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
               />
               <input
                 type="tel"
                 value={cPhone}
                 onChange={(e) => setCPhone(e.target.value)}
                 placeholder="Phone number"
-                className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
+                className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
               />
               <input
                 type="email"
                 value={cEmail}
                 onChange={(e) => setCEmail(e.target.value)}
                 placeholder="Email"
-                className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
+                className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
               />
               <textarea
                 rows={2}
                 value={cNotes}
                 onChange={(e) => setCNotes(e.target.value)}
-                placeholder="Notes (what they handle, best time to call)"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                placeholder="Notes"
+                className="w-full px-4 py-3 text-[16px] outline-none"
               />
-              <button
-                type="submit"
-                className="h-11 w-full rounded-xl bg-slate-900 text-sm font-semibold text-white"
-              >
-                Save Contact
-              </button>
             </form>
           </div>
         </div>
       )}
 
       {showLocationModal && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-2xl safe-bottom">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-bold">Add Place & Open Days</h2>
-              <button type="button" onClick={() => setShowLocationModal(false)}>
-                <X className="h-5 w-5 text-slate-500" />
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-[24px] bg-[#F2F2F7] p-5 sm:rounded-[24px] safe-bottom">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
+            <div className="mb-4 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setShowLocationModal(false)}
+                className="text-[16px] text-[#007AFF]"
+              >
+                Cancel
+              </button>
+              <h2 className="text-[17px] font-semibold text-[#1C1C1E]">Add Place</h2>
+              <button
+                type="button"
+                disabled={!lName.trim()}
+                onClick={handleCreateLocation}
+                className="text-[16px] font-semibold text-[#007AFF] disabled:opacity-40"
+              >
+                Save
               </button>
             </div>
             <form onSubmit={handleCreateLocation} className="space-y-3">
-              <input
-                required
-                value={lName}
-                onChange={(e) => setLName(e.target.value)}
-                placeholder="Office / Site Name"
-                className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
-              />
-              <input
-                value={lAddress}
-                onChange={(e) => setLAddress(e.target.value)}
-                placeholder="Address"
-                className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
-              />
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+              <div className="overflow-hidden rounded-2xl bg-white">
+                <input
+                  required
+                  value={lName}
+                  onChange={(e) => setLName(e.target.value)}
+                  placeholder="Office / Site Name"
+                  className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
+                />
+                <input
+                  value={lAddress}
+                  onChange={(e) => setLAddress(e.target.value)}
+                  placeholder="Address"
+                  className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
+                />
+                <input
+                  value={lHours}
+                  onChange={(e) => setLHours(e.target.value)}
+                  placeholder="Hours (e.g. 8:00 AM - 5:00 PM)"
+                  className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
+                />
+                <input
+                  type="tel"
+                  value={lPhone}
+                  onChange={(e) => setLPhone(e.target.value)}
+                  placeholder="Office phone"
+                  className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
+                />
+                <input
+                  value={lMapsUrl}
+                  onChange={(e) => setLMapsUrl(e.target.value)}
+                  placeholder="Google Maps / Website link"
+                  className="h-12 w-full border-b border-black/[0.06] px-4 text-[16px] outline-none"
+                />
+                <textarea
+                  rows={2}
+                  value={lNotes}
+                  onChange={(e) => setLNotes(e.target.value)}
+                  placeholder="Notes"
+                  className="w-full px-4 py-3 text-[16px] outline-none"
+                />
+              </div>
+
+              <div className="rounded-2xl bg-white p-4">
+                <div className="mb-2 text-[13px] font-semibold text-[#8E8E93]">
                   Days Open (tap to toggle)
-                </label>
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {WEEK_DAYS.map((day) => {
                     const active = lDays.includes(day);
@@ -564,10 +614,8 @@ export default function DirectoryTab({
                         key={day}
                         type="button"
                         onClick={() => toggleDay(day)}
-                        className={`h-9 rounded-lg px-3 text-xs font-semibold transition ${
-                          active
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-100 text-slate-500'
+                        className={`h-9 rounded-lg px-3 text-[13px] font-semibold transition ${
+                          active ? 'bg-[#34C759] text-white' : 'bg-[#F2F2F7] text-[#8E8E93]'
                         }`}
                       >
                         {day}
@@ -576,38 +624,6 @@ export default function DirectoryTab({
                   })}
                 </div>
               </div>
-              <input
-                value={lHours}
-                onChange={(e) => setLHours(e.target.value)}
-                placeholder="Hours (e.g. 8:00 AM - 5:00 PM)"
-                className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
-              />
-              <input
-                type="tel"
-                value={lPhone}
-                onChange={(e) => setLPhone(e.target.value)}
-                placeholder="Office phone"
-                className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
-              />
-              <input
-                value={lMapsUrl}
-                onChange={(e) => setLMapsUrl(e.target.value)}
-                placeholder="Google Maps / Website link (optional)"
-                className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm"
-              />
-              <textarea
-                rows={2}
-                value={lNotes}
-                onChange={(e) => setLNotes(e.target.value)}
-                placeholder="Notes (window number, cut-off times...)"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              />
-              <button
-                type="submit"
-                className="h-11 w-full rounded-xl bg-slate-900 text-sm font-semibold text-white"
-              >
-                Save Place
-              </button>
             </form>
           </div>
         </div>
