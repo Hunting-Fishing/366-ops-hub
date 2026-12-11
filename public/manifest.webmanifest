@@ -1,0 +1,25 @@
+{
+  "name": "366 Ops Hub",
+  "short_name": "366 Ops",
+  "description": "Simple mobile project, permit, location, and cost tracker for 366 Industries.",
+  "start_url": "/366-ops-hub/",
+  "scope": "/366-ops-hub/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5F7FA",
+  "theme_color": "#0F172A",
+  "icons": [
+    {
+      "src": "/366-ops-hub/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/366-ops-hub/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
