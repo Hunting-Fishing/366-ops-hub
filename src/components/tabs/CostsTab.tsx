@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Calculator as CalcIcon, CheckCircle2, Plus, Trash2 } from 'lucide-react';
 import type { Currency, OpsCost, OpsProject, OpsTeamMember } from '../../lib/types';
-import { formatMoney, supabase } from '../../lib/supabase';
+import { formatMoney } from '../../lib/supabase';
+import { callOpsApi } from '../../lib/opsApi';
 import Calculator from '../Calculator';
 
 interface CostsTabProps {
@@ -53,7 +54,7 @@ export default function CostsTab({ project, costs, currentUser, onRefresh }: Cos
   const handleCreateCost = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    await supabase.from('costs').insert({
+    await callOpsApi('create_cost', {
       project_id: project.id,
       title: title.trim(),
       category: category.trim() || 'General',
@@ -73,14 +74,12 @@ export default function CostsTab({ project, costs, currentUser, onRefresh }: Cos
 
   const handleTogglePaid = async (c: OpsCost) => {
     const nextStatus = c.status === 'paid' ? 'estimated' : 'paid';
-    await supabase
-      .from('costs')
-      .update({
-        status: nextStatus,
-        paid_by: nextStatus === 'paid' ? currentUser.display_name : null,
-        paid_date: nextStatus === 'paid' ? new Date().toISOString().slice(0, 10) : null,
-      })
-      .eq('id', c.id);
+    await callOpsApi('update_cost', {
+      id: c.id,
+      status: nextStatus,
+      paid_by: nextStatus === 'paid' ? currentUser.display_name : null,
+      paid_date: nextStatus === 'paid' ? new Date().toISOString().slice(0, 10) : null,
+    });
     await onRefresh();
   };
 
@@ -189,7 +188,7 @@ export default function CostsTab({ project, costs, currentUser, onRefresh }: Cos
                 type="button"
                 onClick={async () => {
                   if (!window.confirm('Delete this cost item?')) return;
-                  await supabase.from('costs').delete().eq('id', c.id);
+                  await callOpsApi('delete_cost', { id: c.id });
                   await onRefresh();
                 }}
                 className="p-1 text-[#C7C7CC] hover:text-[#FF3B30]"

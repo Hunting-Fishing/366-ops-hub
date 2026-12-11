@@ -8,7 +8,8 @@ import type {
   OpsTeamMember,
   TaskCategory,
 } from '../../lib/types';
-import { formatShortDate, supabase, toInputDate } from '../../lib/supabase';
+import { formatShortDate, toInputDate } from '../../lib/supabase';
+import { callOpsApi } from '../../lib/opsApi';
 
 interface TasksTabProps {
   project: OpsProject;
@@ -67,54 +68,41 @@ export default function TasksTab({
 
   const handleToggleTaskComplete = async (task: OpsTask) => {
     const nextDone = !task.is_completed;
-    await supabase
-      .from('tasks')
-      .update({
-        is_completed: nextDone,
-        status: nextDone ? 'done' : 'open',
-        completed_by: nextDone ? currentUser.display_name : null,
-        completed_at: nextDone ? new Date().toISOString() : null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', task.id);
+    await callOpsApi('update_task', {
+      id: task.id,
+      is_completed: nextDone,
+      status: nextDone ? 'done' : 'open',
+      completed_by: nextDone ? currentUser.display_name : null,
+      completed_at: nextDone ? new Date().toISOString() : null,
+    });
     await onRefresh();
   };
 
   const handleToggleStepComplete = async (step: OpsTaskStep) => {
     const nextDone = !step.is_completed;
-    await supabase
-      .from('task_steps')
-      .update({
-        is_completed: nextDone,
-        completed_by: nextDone ? currentUser.display_name : null,
-        completed_at: nextDone ? new Date().toISOString() : null,
-      })
-      .eq('id', step.id);
+    await callOpsApi('update_step', {
+      id: step.id,
+      is_completed: nextDone,
+      completed_by: nextDone ? currentUser.display_name : null,
+      completed_at: nextDone ? new Date().toISOString() : null,
+    });
     await onRefresh();
   };
 
   const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    const { data: created } = await supabase
-      .from('tasks')
-      .insert({
-        project_id: project.id,
-        title: newTitle.trim(),
-        category: newCategory,
-        notes: newNotes.trim(),
-        sort_order: tasks.length + 1,
-      })
-      .select()
-      .single();
+    const res = await callOpsApi<{ task?: OpsTask }>('create_task', {
+      project_id: project.id,
+      title: newTitle.trim(),
+      category: newCategory,
+      notes: newNotes.trim(),
+      sort_order: tasks.length + 1,
+      create_default_sections: createDefaultSections,
+    });
 
-    if (created && createDefaultSections) {
-      await supabase.from('task_sections').insert([
-        { task_id: created.id, project_id: project.id, title: 'Section 1', sort_order: 1 },
-        { task_id: created.id, project_id: project.id, title: 'Section 2', sort_order: 2 },
-        { task_id: created.id, project_id: project.id, title: 'Section 3', sort_order: 3 },
-      ]);
-      setExpandedTasks((prev) => ({ ...prev, [created.id]: true }));
+    if (res.task?.id && createDefaultSections) {
+      setExpandedTasks((prev) => ({ ...prev, [res.task!.id]: true }));
     }
     setNewTitle('');
     setNewNotes('');
@@ -125,7 +113,7 @@ export default function TasksTab({
   const handleAddSection = async (taskId: string) => {
     if (!newSectionTitle.trim()) return;
     const existing = sections.filter((s) => s.task_id === taskId).length;
-    await supabase.from('task_sections').insert({
+    await callOpsApi('create_section', {
       task_id: taskId,
       project_id: project.id,
       title: newSectionTitle.trim(),
@@ -140,7 +128,7 @@ export default function TasksTab({
     const title = (stepDrafts[sectionId] || '').trim();
     if (!title) return;
     const existing = steps.filter((s) => s.section_id === sectionId).length;
-    await supabase.from('task_steps').insert({
+    await callOpsApi('create_step', {
       section_id: sectionId,
       project_id: project.id,
       title,
@@ -151,15 +139,12 @@ export default function TasksTab({
   };
 
   const handleSaveTaskNotes = async (taskId: string, notes: string) => {
-    await supabase
-      .from('tasks')
-      .update({ notes, updated_at: new Date().toISOString() })
-      .eq('id', taskId);
+    await callOpsApi('update_task', { id: taskId, notes });
   };
 
   const handleDeleteTask = async (taskId: string) => {
     if (!window.confirm('Delete this task and its sections?')) return;
-    await supabase.from('tasks').delete().eq('id', taskId);
+    await callOpsApi('delete_task', { id: taskId });
     await onRefresh();
   };
 
@@ -167,14 +152,14 @@ export default function TasksTab({
     e.preventDefault();
     if (!stampTarget) return;
     const iso = new Date(`${stampTarget.date}T12:00:00`).toISOString();
-    const table = stampTarget.kind === 'task' ? 'tasks' : 'task_steps';
-    await supabase
-      .from(table)
-      .update({
-        completed_by: stampTarget.by.trim() || currentUser.display_name,
-        completed_at: iso,
-      })
-      .eq('id', stampTarget.id);
+    const action = stampTarget.kind === 'task' ? 'update_task' : 'update_step';
+    await callOpsApi(action, {
+      id: stampTarget.id,
+      is_completed: true,
+      status: stampTarget.kind === 'task' ? 'done' : undefined,
+      completed_by: stampTarget.by.trim() || currentUser.display_name,
+      completed_at: iso,
+    });
     setStampTarget(null);
     await onRefresh();
   };

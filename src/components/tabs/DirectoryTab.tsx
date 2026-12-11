@@ -9,7 +9,8 @@ import type {
   OpsTeamMember,
   TaskStatus,
 } from '../../lib/types';
-import { formatMoney, formatShortDate, supabase } from '../../lib/supabase';
+import { formatMoney, formatShortDate } from '../../lib/supabase';
+import { callOpsApi } from '../../lib/opsApi';
 
 interface DirectoryTabProps {
   project: OpsProject;
@@ -65,38 +66,32 @@ export default function DirectoryTab({
 
   const handleTogglePermit = async (permit: OpsTask) => {
     const nextDone = !permit.is_completed;
-    await supabase
-      .from('tasks')
-      .update({
-        is_completed: nextDone,
-        status: nextDone ? 'approved' : 'open',
-        completed_by: nextDone ? currentUser.display_name : null,
-        completed_at: nextDone ? new Date().toISOString() : null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', permit.id);
+    await callOpsApi('update_task', {
+      id: permit.id,
+      is_completed: nextDone,
+      status: nextDone ? 'approved' : 'open',
+      completed_by: nextDone ? currentUser.display_name : null,
+      completed_at: nextDone ? new Date().toISOString() : null,
+    });
     await onRefresh();
   };
 
   const handlePermitStatusChange = async (permit: OpsTask, status: TaskStatus) => {
     const done = status === 'approved' || status === 'done';
-    await supabase
-      .from('tasks')
-      .update({
-        status,
-        is_completed: done,
-        completed_by: done ? permit.completed_by || currentUser.display_name : null,
-        completed_at: done ? permit.completed_at || new Date().toISOString() : null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', permit.id);
+    await callOpsApi('update_task', {
+      id: permit.id,
+      status,
+      is_completed: done,
+      completed_by: done ? permit.completed_by || currentUser.display_name : null,
+      completed_at: done ? permit.completed_at || new Date().toISOString() : null,
+    });
     await onRefresh();
   };
 
   const handleCreatePermit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pTitle.trim()) return;
-    await supabase.from('tasks').insert({
+    await callOpsApi('create_task', {
       project_id: project.id,
       title: pTitle.trim(),
       category: 'permit',
@@ -116,7 +111,7 @@ export default function DirectoryTab({
   const handleCreateContact = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cName.trim()) return;
-    await supabase.from('contacts').insert({
+    await callOpsApi('create_contact', {
       project_id: project.id,
       name: cName.trim(),
       role_org: cRole.trim(),
@@ -136,7 +131,7 @@ export default function DirectoryTab({
   const handleCreateLocation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lName.trim()) return;
-    await supabase.from('locations').insert({
+    await callOpsApi('create_location', {
       project_id: project.id,
       name: lName.trim(),
       address: lAddress.trim(),
@@ -280,7 +275,7 @@ export default function DirectoryTab({
                   type="button"
                   onClick={async () => {
                     if (!window.confirm('Remove this contact?')) return;
-                    await supabase.from('contacts').delete().eq('id', c.id);
+                    await callOpsApi('delete_contact', { id: c.id });
                     await onRefresh();
                   }}
                   className="p-1 text-[#C7C7CC] hover:text-[#FF3B30]"
@@ -347,7 +342,7 @@ export default function DirectoryTab({
                     type="button"
                     onClick={async () => {
                       if (!window.confirm('Remove this location?')) return;
-                      await supabase.from('locations').delete().eq('id', loc.id);
+                      await callOpsApi('delete_location', { id: loc.id });
                       await onRefresh();
                     }}
                     className="p-1 text-[#C7C7CC] hover:text-[#FF3B30]"

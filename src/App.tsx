@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { AlertTriangle, ExternalLink, RefreshCw, ShieldAlert } from 'lucide-react';
-import {
-  isSchemaNotExposedError,
-  SUPABASE_API_SETTINGS_URL,
-  supabase,
-} from './lib/supabase';
+import { ShieldAlert } from 'lucide-react';
+import { supabase } from './lib/supabase';
+import { callOpsApi, OpsApiError } from './lib/opsApi';
 import type {
   OpsContact,
   OpsCost,
@@ -22,12 +19,24 @@ import AuthGate from './components/AuthGate';
 import ProjectsHome from './components/ProjectsHome';
 import ProjectWorkspace from './components/ProjectWorkspace';
 
+interface LoadAllResponse {
+  team_members: OpsTeamMember[];
+  projects: OpsProject[];
+  tasks: OpsTask[];
+  sections: OpsTaskSection[];
+  steps: OpsTaskStep[];
+  contacts: OpsContact[];
+  locations: OpsLocation[];
+  costs: OpsCost[];
+  files: OpsFile[];
+  whiteboards: OpsWhiteboard[];
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
 
   const [loadingData, setLoadingData] = useState(false);
-  const [schemaError, setSchemaError] = useState(false);
   const [unauthorizedEmail, setUnauthorizedEmail] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
@@ -59,77 +68,40 @@ export default function App() {
   const loadAll = useCallback(async () => {
     if (!session?.user?.email) return;
     setLoadingData(true);
-    setSchemaError(false);
     setUnauthorizedEmail(null);
     setFetchError(null);
 
-    const [
-      membersRes,
-      projectsRes,
-      tasksRes,
-      sectionsRes,
-      stepsRes,
-      contactsRes,
-      locationsRes,
-      costsRes,
-      filesRes,
-      boardsRes,
-    ] = await Promise.all([
-      supabase.from('team_members').select('*').order('created_at'),
-      supabase.from('projects').select('*').order('sort_order'),
-      supabase.from('tasks').select('*').order('sort_order'),
-      supabase.from('task_sections').select('*').order('sort_order'),
-      supabase.from('task_steps').select('*').order('sort_order'),
-      supabase.from('contacts').select('*').order('created_at'),
-      supabase.from('locations').select('*').order('created_at'),
-      supabase.from('costs').select('*').order('created_at'),
-      supabase.from('files').select('*').order('created_at', { ascending: false }),
-      supabase.from('whiteboards').select('*'),
-    ]);
+    try {
+      const data = await callOpsApi<LoadAllResponse>('load_all');
+      const members = data.team_members ?? [];
+      const userEmail = session.user.email.toLowerCase();
+      const matched = members.find((m) => m.email.toLowerCase() === userEmail);
 
-    const firstErr =
-      membersRes.error ||
-      projectsRes.error ||
-      tasksRes.error ||
-      sectionsRes.error ||
-      stepsRes.error ||
-      contactsRes.error ||
-      locationsRes.error ||
-      costsRes.error ||
-      filesRes.error ||
-      boardsRes.error;
-
-    if (firstErr) {
-      if (isSchemaNotExposedError(firstErr)) {
-        setSchemaError(true);
-      } else {
-        setFetchError(firstErr.message);
+      if (!matched) {
+        setUnauthorizedEmail(session.user.email);
+        setLoadingData(false);
+        return;
       }
+
+      setTeamMembers(members);
+      setProjects(data.projects ?? []);
+      setTasks(data.tasks ?? []);
+      setSections(data.sections ?? []);
+      setSteps(data.steps ?? []);
+      setContacts(data.contacts ?? []);
+      setLocations(data.locations ?? []);
+      setCosts(data.costs ?? []);
+      setFiles(data.files ?? []);
+      setWhiteboards(data.whiteboards ?? []);
+    } catch (err) {
+      if (err instanceof OpsApiError && err.code === 'not_authorized') {
+        setUnauthorizedEmail(err.email || session.user.email);
+      } else {
+        setFetchError(err instanceof Error ? err.message : 'Unable to load workspace');
+      }
+    } finally {
       setLoadingData(false);
-      return;
     }
-
-    const members = (membersRes.data ?? []) as OpsTeamMember[];
-    const userEmail = session.user.email.toLowerCase();
-    const matched = members.find((m) => m.email.toLowerCase() === userEmail);
-
-    if (!matched) {
-      setUnauthorizedEmail(session.user.email);
-      setLoadingData(false);
-      return;
-    }
-
-    setTeamMembers(members);
-    setProjects((projectsRes.data ?? []) as OpsProject[]);
-    setTasks((tasksRes.data ?? []) as OpsTask[]);
-    setSections((sectionsRes.data ?? []) as OpsTaskSection[]);
-    setSteps((stepsRes.data ?? []) as OpsTaskStep[]);
-    setContacts((contactsRes.data ?? []) as OpsContact[]);
-    setLocations((locationsRes.data ?? []) as OpsLocation[]);
-    setCosts((costsRes.data ?? []) as OpsCost[]);
-    setFiles((filesRes.data ?? []) as OpsFile[]);
-    setWhiteboards((boardsRes.data ?? []) as OpsWhiteboard[]);
-    setLoadingData(false);
   }, [session?.user?.email]);
 
   useEffect(() => {
@@ -150,72 +122,23 @@ export default function App() {
     return <AuthGate />;
   }
 
-  if (schemaError) {
+  if (unauthorizedEmail) {
     return (
       <div className="min-h-screen bg-[#F2F2F7] px-4 py-10 safe-top">
         <div className="mx-auto max-w-md rounded-2xl bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
-          <div className="mb-3 flex items-center gap-2.5 text-[#FF9500]">
-            <AlertTriangle className="h-5 w-5 shrink-0" />
-            <h1 className="text-[17px] font-bold text-[#1C1C1E]">
-              One-Time Supabase Schema Step
-            </h1>
-          </div>
-          <p className="text-[14px] leading-relaxed text-[#3C3C43]">
-            Your isolated <code className="rounded bg-[#F2F2F7] px-1.5 py-0.5 text-xs">ops_hub</code>{' '}
-            database schema is ready. To let the app read it over the Data API without touching
-            your 366 <code className="rounded bg-[#F2F2F7] px-1.5 py-0.5 text-xs">public</code>{' '}
-            tables:
-          </p>
-          <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-[13px] text-[#3C3C43]">
-            <li>Open Supabase Data API Settings using the button below.</li>
-            <li>
-              Under <strong>Exposed schemas</strong>, add{' '}
-              <code className="rounded bg-[#F2F2F7] px-1 py-0.5 font-semibold">ops_hub</code> and
-              click <strong>Save</strong>.
-            </li>
-            <li>Come back here and tap Retry.</li>
-          </ol>
-          <div className="mt-4 space-y-2">
-            <a
-              href={SUPABASE_API_SETTINGS_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#007AFF] text-[15px] font-semibold text-white"
-            >
-              <span>Open Supabase Data API Settings</span>
-              <ExternalLink className="h-4 w-4" />
-            </a>
-            <button
-              type="button"
-              onClick={loadAll}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#F2F2F7] text-[15px] font-semibold text-[#1C1C1E]"
-            >
-              <RefreshCw className="h-4 w-4" />
-              <span>Retry Connection</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (unauthorizedEmail) {
-    return (
-      <div className="min-h-screen bg-[#F5F7FA] px-4 py-10 safe-top">
-        <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-2 flex items-center gap-2 text-red-600">
+          <div className="mb-2 flex items-center gap-2 text-[#FF3B30]">
             <ShieldAlert className="h-5 w-5" />
-            <h1 className="text-base font-bold text-slate-900">Team Access Required</h1>
+            <h1 className="text-[17px] font-bold text-[#1C1C1E]">Team Access Required</h1>
           </div>
-          <p className="text-sm text-slate-600">
+          <p className="text-[14px] text-[#3C3C43]">
             Signed in as <strong>{unauthorizedEmail}</strong>, which is not yet on the{' '}
-            <code className="rounded bg-slate-100 px-1 text-xs">ops_hub.team_members</code>{' '}
+            <code className="rounded bg-[#F2F2F7] px-1 text-xs">ops_hub.team_members</code>{' '}
             allowlist. Ask Jordy to add your email under Settings → Authorized Team Members.
           </p>
           <button
             type="button"
             onClick={() => supabase.auth.signOut()}
-            className="mt-4 h-11 w-full rounded-xl bg-slate-900 text-sm font-semibold text-white"
+            className="mt-4 h-12 w-full rounded-xl bg-[#007AFF] text-[15px] font-semibold text-white"
           >
             Sign Out
           </button>
@@ -230,7 +153,7 @@ export default function App() {
 
   if (loadingData && projects.length === 0) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F5F7FA] text-sm text-slate-500">
+      <div className="flex min-h-screen items-center justify-center bg-[#F2F2F7] text-[15px] text-[#8E8E93]">
         Syncing projects...
       </div>
     );
@@ -238,14 +161,14 @@ export default function App() {
 
   if (fetchError && projects.length === 0) {
     return (
-      <div className="min-h-screen bg-[#F5F7FA] px-4 py-10">
-        <div className="mx-auto max-w-md rounded-2xl border border-red-200 bg-white p-5">
-          <h1 className="text-base font-bold text-slate-900">Connection Issue</h1>
-          <p className="mt-1 text-xs text-red-700">{fetchError}</p>
+      <div className="min-h-screen bg-[#F2F2F7] px-4 py-10">
+        <div className="mx-auto max-w-md rounded-2xl bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+          <h1 className="text-[17px] font-bold text-[#1C1C1E]">Connection Issue</h1>
+          <p className="mt-1 text-[13px] text-[#FF3B30]">{fetchError}</p>
           <button
             type="button"
             onClick={loadAll}
-            className="mt-4 h-10 w-full rounded-xl bg-slate-900 text-xs font-semibold text-white"
+            className="mt-4 h-11 w-full rounded-xl bg-[#007AFF] text-[15px] font-semibold text-white"
           >
             Retry
           </button>
@@ -256,7 +179,7 @@ export default function App() {
 
   if (!currentUser) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F5F7FA] text-sm text-slate-500">
+      <div className="flex min-h-screen items-center justify-center bg-[#F2F2F7] text-[15px] text-[#8E8E93]">
         Loading profile...
       </div>
     );

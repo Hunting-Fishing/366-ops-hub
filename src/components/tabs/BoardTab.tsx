@@ -6,7 +6,8 @@ import type {
   OpsWhiteboard,
   WhiteboardStroke,
 } from '../../lib/types';
-import { formatShortDate, supabase } from '../../lib/supabase';
+import { formatShortDate } from '../../lib/supabase';
+import { callOpsApi } from '../../lib/opsApi';
 
 interface BoardTabProps {
   project: OpsProject;
@@ -112,20 +113,16 @@ export default function BoardTab({
   };
 
   const handleSaveNotes = async () => {
-    await supabase
-      .from('projects')
-      .update({ notes, updated_at: new Date().toISOString() })
-      .eq('id', project.id);
+    await callOpsApi('update_project', { id: project.id, notes });
     setNotesMsg('Saved');
     await onRefresh();
   };
 
   const handleSaveBoard = async () => {
-    await supabase.from('whiteboards').upsert({
+    await callOpsApi('upsert_whiteboard', {
       project_id: project.id,
       strokes,
       updated_by: currentUser.display_name,
-      updated_at: new Date().toISOString(),
     });
     setBoardMsg('Saved');
     await onRefresh();

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Camera, ExternalLink, FileText, Trash2, Upload, X } from 'lucide-react';
 import type { OpsFile, OpsProject, OpsTeamMember } from '../../lib/types';
 import { formatShortDate, OPS_BUCKET, supabase } from '../../lib/supabase';
+import { callOpsApi } from '../../lib/opsApi';
 
 interface FilesTabProps {
   project: OpsProject;
@@ -61,22 +62,21 @@ export default function FilesTab({ project, files, currentUser, onRefresh }: Fil
       return;
     }
 
-    const { error: rowErr } = await supabase.from('files').insert({
-      project_id: project.id,
-      file_name: file.name,
-      storage_path: storagePath,
-      file_type: fileType,
-      mime_type: file.type || '',
-      size_bytes: file.size || 0,
-      uploaded_by: currentUser.display_name,
-      notes: noteInput.trim(),
-    });
-
-    if (rowErr) {
-      setError(rowErr.message);
-    } else {
+    try {
+      await callOpsApi('create_file', {
+        project_id: project.id,
+        file_name: file.name,
+        storage_path: storagePath,
+        file_type: fileType,
+        mime_type: file.type || '',
+        size_bytes: file.size || 0,
+        uploaded_by: currentUser.display_name,
+        notes: noteInput.trim(),
+      });
       setNoteInput('');
       await onRefresh();
+    } catch (rowErr) {
+      setError(rowErr instanceof Error ? rowErr.message : 'Unable to save file record');
     }
     setUploading(false);
   };
@@ -84,7 +84,7 @@ export default function FilesTab({ project, files, currentUser, onRefresh }: Fil
   const handleDelete = async (f: OpsFile) => {
     if (!window.confirm(`Delete ${f.file_name}?`)) return;
     await supabase.storage.from(OPS_BUCKET).remove([f.storage_path]);
-    await supabase.from('files').delete().eq('id', f.id);
+    await callOpsApi('delete_file', { id: f.id });
     await onRefresh();
   };
 

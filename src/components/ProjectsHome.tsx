@@ -20,6 +20,7 @@ import type {
   OpsTeamMember,
 } from '../lib/types';
 import { formatMoney, supabase } from '../lib/supabase';
+import { callOpsApi } from '../lib/opsApi';
 import { downloadMasterExcel } from '../lib/excelExport';
 import InstallAppBanner from './InstallAppBanner';
 
@@ -84,30 +85,30 @@ export default function ProjectsHome({
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '');
     const slug = `${slugBase || 'project'}-${Date.now().toString().slice(-4)}`;
-    const { error } = await supabase.from('projects').insert({
-      slug,
-      name: name.trim(),
-      subtitle: subtitle.trim(),
-      country_region: region.trim(),
-      accent_color: color,
-      default_currency: currency,
-      sort_order: projects.length + 1,
-    });
-    setSaving(false);
-    if (!error) {
+    try {
+      await callOpsApi('create_project', {
+        slug,
+        name: name.trim(),
+        subtitle: subtitle.trim(),
+        country_region: region.trim(),
+        accent_color: color,
+        default_currency: currency,
+        sort_order: projects.length + 1,
+      });
       setName('');
       setSubtitle('');
       setShowNewProject(false);
       await onRefresh();
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleSaveProfile = async () => {
     if (!displayNameDraft.trim()) return;
-    await supabase
-      .from('team_members')
-      .update({ display_name: displayNameDraft.trim() })
-      .eq('email', currentUser.email);
+    await callOpsApi('update_display_name', {
+      display_name: displayNameDraft.trim(),
+    });
     setMenuMsg('Display name updated.');
     await onRefresh();
   };
@@ -115,18 +116,17 @@ export default function ProjectsHome({
   const handleAddTeamMember = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMemberEmail.trim()) return;
-    const { error } = await supabase.from('team_members').insert({
-      email: newMemberEmail.trim().toLowerCase(),
-      display_name: newMemberName.trim() || newMemberEmail.trim().split('@')[0],
-      role: 'member',
-    });
-    if (error) {
-      setMenuMsg(error.message);
-    } else {
+    try {
+      await callOpsApi('add_team_member', {
+        email: newMemberEmail.trim().toLowerCase(),
+        display_name: newMemberName.trim() || newMemberEmail.trim().split('@')[0],
+      });
       setNewMemberEmail('');
       setNewMemberName('');
       setMenuMsg('Team email added. They can now sign up / sign in.');
       await onRefresh();
+    } catch (err) {
+      setMenuMsg(err instanceof Error ? err.message : 'Unable to add member');
     }
   };
 

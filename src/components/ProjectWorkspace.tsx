@@ -20,7 +20,7 @@ import type {
   OpsTeamMember,
   OpsWhiteboard,
 } from '../lib/types';
-import { supabase } from '../lib/supabase';
+import { callOpsApi } from '../lib/opsApi';
 import TasksTab from './tabs/TasksTab';
 import DirectoryTab from './tabs/DirectoryTab';
 import CostsTab from './tabs/CostsTab';
@@ -68,17 +68,14 @@ export default function ProjectWorkspace({
 
   const handleSaveHeader = async (e: React.FormEvent) => {
     e.preventDefault();
-    await supabase
-      .from('projects')
-      .update({
-        name: name.trim() || project.name,
-        subtitle: subtitle.trim(),
-        country_region: region.trim(),
-        default_currency: currency,
-        exchange_rate_php: Number(rate) || 58,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', project.id);
+    await callOpsApi('update_project', {
+      id: project.id,
+      name: name.trim() || project.name,
+      subtitle: subtitle.trim(),
+      country_region: region.trim(),
+      default_currency: currency,
+      exchange_rate_php: Number(rate) || 58,
+    });
     setEditingHeader(false);
     await onRefresh();
   };
