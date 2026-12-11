@@ -64,6 +64,20 @@ export default function RoadmapTab({
   const [detailTarget, setDetailTarget] = useState<LineTarget | null>(null);
   const [showQuickReceipts, setShowQuickReceipts] = useState(false);
 
+  // Multi-select bulk delete mode
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
+  const [selectedStepIds, setSelectedStepIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  // Optimistic checkbox state so mobile taps feel instant (0ms lag)
+  const [optimisticDone, setOptimisticDone] = useState<Record<string, boolean>>({});
+
+  // Collapsed step adder (only one section input open at a time)
+  const [activeAddStepSectionId, setActiveAddStepSectionId] = useState<string | null>(null);
+  const [stepDraft, setStepDraft] = useState('');
+  const [submittingStepSecId, setSubmittingStepSecId] = useState<string | null>(null);
+
   // Add/Edit Location Modal
   const [locModalOpen, setLocModalOpen] = useState(false);
   const [editingLoc, setEditingLoc] = useState<OpsLocation | null>(null);
@@ -77,8 +91,9 @@ export default function RoadmapTab({
   const [lSort, setLSort] = useState('1');
   const [lNotes, setLNotes] = useState('');
 
-  // Quick Add Task/Permit Modal (location-first)
+  // Quick Add Task/Permit Modal
   const [addTaskOpen, setAddTaskOpen] = useState(false);
+  const [creatingTask, setCreatingTask] = useState(false);
   const [tLocationId, setTLocationId] = useState<string>('');
   const [tTitle, setTTitle] = useState('');
   const [tCategory, setTCategory] = useState<TaskCategory>('permit');
@@ -89,11 +104,9 @@ export default function RoadmapTab({
   const [tNotes, setTNotes] = useState('');
   const [tDefaultSections, setTDefaultSections] = useState(true);
 
-  const [stepDrafts, setStepDrafts] = useState<Record<string, string>>({});
   const [addingSectionTaskId, setAddingSectionTaskId] = useState<string | null>(null);
   const [newSectionTitle, setNewSectionTitle] = useState('');
 
-  // Quick Receipts state
   const [quickUrls, setQuickUrls] = useState<Record<string, string>>({});
   const [quickUploading, setQuickUploading] = useState(false);
 
@@ -106,7 +119,9 @@ export default function RoadmapTab({
     altCurrency,
     project.exchange_rate_php
   );
-  const doneTaskCount = tasks.filter((t) => t.is_completed).length;
+  const doneTaskCount = tasks.filter((t) =>
+    t.id in optimisticDone ? optimisticDone[t.id] : t.is_completed
+  ).length;
 
   const receiptFiles = files.filter(
     (f) => f.doc_tag === 'receipt' || f.doc_tag === 'quote' || f.file_type === 'photo'
@@ -132,6 +147,42 @@ export default function RoadmapTab({
       active = false;
     };
   }, [showQuickReceipts, files]);
+
+  const isTaskChecked = (t: OpsTask) =>
+    t.id in optimisticDone ? optimisticDone[t.id] : t.is_completed;
+  const isStepChecked = (st: OpsTaskStep) =>
+    st.id in optimisticDone ? optimisticDone[st.id] : st.is_completed;
+
+  const toggleSelectTask = (id: string) => {
+    setSelectedTaskIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectStep = (id: string) => {
+    setSelectedStepIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleBulkDelete = async () => {
+    const totalSel = selectedTaskIds.length + selectedStepIds.length;
+    if (totalSel === 0 || bulkDeleting) return;
+    if (!window.confirm(`Delete ${totalSel} selected item(s)?`)) return;
+    setBulkDeleting(true);
+    try {
+      await callOpsApi('bulk_delete', {
+        task_ids: selectedTaskIds,
+        step_ids: selectedStepIds,
+      });
+      setSelectedTaskIds([]);
+      setSelectedStepIds([]);
+      setSelectMode(false);
+      await onRefresh();
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
 
   const openNewLocationModal = () => {
     setEditingLoc(null);
@@ -209,29 +260,36 @@ export default function RoadmapTab({
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!tTitle.trim()) return;
-    const res = await callOpsApi<{ task?: OpsTask }>('create_task', {
-      project_id: project.id,
-      location_id: tLocationId || null,
-      title: tTitle.trim(),
-      category: tCategory,
-      fee_estimate: tPrice.trim() ? Number(tPrice) : null,
-      fee_currency: tCurrency,
-      contact_name: tPerson.trim(),
-      contact_phone: tPhone.trim(),
-      notes: tNotes.trim(),
-      sort_order: tasks.length + 1,
-      create_default_sections: tDefaultSections,
-    });
-    if (res.task?.id && tDefaultSections) {
-      setExpandedTasks((prev) => ({ ...prev, [res.task!.id]: true }));
+    if (!tTitle.trim() || creatingTask) return;
+    setCreatingTask(true);
+    try {
+      const res = await callOpsApi<{ task?: OpsTask }>('create_task', {
+        project_id: project.id,
+        location_id: tLocationId || null,
+        title: tTitle.trim(),
+        category: tCategory,
+        fee_estimate: tPrice.trim() ? Number(tPrice) : null,
+        fee_currency: tCurrency,
+        contact_name: tPerson.trim(),
+        contact_phone: tPhone.trim(),
+        notes: tNotes.trim(),
+        sort_order: tasks.length + 1,
+        create_default_sections: tDefaultSections,
+      });
+      if (res.task?.id && tDefaultSections) {
+        setExpandedTasks((prev) => ({ ...prev, [res.task!.id]: true }));
+      }
+      setAddTaskOpen(false);
+      await onRefresh();
+    } finally {
+      setCreatingTask(false);
     }
-    setAddTaskOpen(false);
-    await onRefresh();
   };
 
   const handleToggleTaskComplete = async (task: OpsTask) => {
-    const nextDone = !task.is_completed;
+    const current = isTaskChecked(task);
+    const nextDone = !current;
+    setOptimisticDone((prev) => ({ ...prev, [task.id]: nextDone }));
     await callOpsApi('update_task', {
       id: task.id,
       is_completed: nextDone,
@@ -240,10 +298,17 @@ export default function RoadmapTab({
       completed_at: nextDone ? new Date().toISOString() : null,
     });
     await onRefresh();
+    setOptimisticDone((prev) => {
+      const copy = { ...prev };
+      delete copy[task.id];
+      return copy;
+    });
   };
 
   const handleToggleStepComplete = async (step: OpsTaskStep) => {
-    const nextDone = !step.is_completed;
+    const current = isStepChecked(step);
+    const nextDone = !current;
+    setOptimisticDone((prev) => ({ ...prev, [step.id]: nextDone }));
     await callOpsApi('update_step', {
       id: step.id,
       is_completed: nextDone,
@@ -251,6 +316,11 @@ export default function RoadmapTab({
       completed_at: nextDone ? new Date().toISOString() : null,
     });
     await onRefresh();
+    setOptimisticDone((prev) => {
+      const copy = { ...prev };
+      delete copy[step.id];
+      return copy;
+    });
   };
 
   const handleAddSection = async (taskId: string) => {
@@ -268,19 +338,25 @@ export default function RoadmapTab({
   };
 
   const handleAddStep = async (sectionId: string, parentLocId: string | null) => {
-    const title = (stepDrafts[sectionId] || '').trim();
-    if (!title) return;
-    const existing = steps.filter((s) => s.section_id === sectionId).length;
-    await callOpsApi('create_step', {
-      section_id: sectionId,
-      project_id: project.id,
-      location_id: parentLocId,
-      title,
-      quote_currency: project.default_currency,
-      sort_order: existing + 1,
-    });
-    setStepDrafts((prev) => ({ ...prev, [sectionId]: '' }));
-    await onRefresh();
+    const title = stepDraft.trim();
+    if (!title || submittingStepSecId === sectionId) return;
+    setSubmittingStepSecId(sectionId);
+    setStepDraft('');
+    try {
+      const existing = steps.filter((s) => s.section_id === sectionId).length;
+      await callOpsApi('create_step', {
+        section_id: sectionId,
+        project_id: project.id,
+        location_id: parentLocId,
+        title,
+        quote_currency: project.default_currency,
+        sort_order: existing + 1,
+      });
+      await onRefresh();
+      setActiveAddStepSectionId(null);
+    } finally {
+      setSubmittingStepSecId(null);
+    }
   };
 
   const handleQuickSnapReceipt = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -375,6 +451,8 @@ export default function RoadmapTab({
   const showGeneralGroup =
     selectedLocId === 'general' || (selectedLocId === 'all' && generalTasks.length > 0);
 
+  const totalSelectedCount = selectedTaskIds.length + selectedStepIds.length;
+
   const renderTaskGroup = (
     groupKey: string,
     loc: OpsLocation | null,
@@ -386,7 +464,6 @@ export default function RoadmapTab({
 
     return (
       <section key={groupKey} className="space-y-1.5">
-        {/* Compact iOS Grouped Header */}
         <div className="flex items-center justify-between gap-2 px-1">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
@@ -395,7 +472,7 @@ export default function RoadmapTab({
                   {stopNumber}
                 </span>
               )}
-              <span className="truncate text-[13px] font-bold text-[#1C1C1E]">
+              <span className="truncate text-[13.5px] font-bold text-[#1C1C1E]">
                 {loc ? loc.name : 'General / Unassigned'}
               </span>
               {loc?.city && (
@@ -453,7 +530,6 @@ export default function RoadmapTab({
           </div>
         </div>
 
-        {/* Compact iOS Hairline Grouped List */}
         <div className="divide-y divide-black/[0.07] overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
           {groupTasks.length === 0 && (
             <div className="px-3.5 py-3 text-[13px] text-[#8E8E93]">
@@ -463,6 +539,8 @@ export default function RoadmapTab({
 
           {groupTasks.map((task) => {
             const isOpen = !!expandedTasks[task.id];
+            const checked = isTaskChecked(task);
+            const isSelected = selectedTaskIds.includes(task.id);
             const taskSections = sections
               .filter((s) => s.task_id === task.id)
               .sort((a, b) => a.sort_order - b.sort_order);
@@ -476,33 +554,49 @@ export default function RoadmapTab({
                   : null;
 
             return (
-              <div key={task.id}>
-                {/* Main Task / Permit Line */}
+              <div key={task.id} className={isSelected ? 'bg-[#FF3B30]/[0.05]' : ''}>
                 <div className="flex items-center gap-2.5 px-3 py-2.5">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleTaskComplete(task)}
-                    aria-label="Toggle task complete"
-                    className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2 transition ${
-                      task.is_completed
-                        ? 'border-[#34C759] bg-[#34C759] text-white'
-                        : 'border-[#C7C7CC] bg-white'
-                    }`}
-                  >
-                    {task.is_completed && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                  </button>
+                  {selectMode ? (
+                    <button
+                      type="button"
+                      onClick={() => toggleSelectTask(task.id)}
+                      aria-label="Select task for deletion"
+                      className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md border-2 transition ${
+                        isSelected
+                          ? 'border-[#FF3B30] bg-[#FF3B30] text-white'
+                          : 'border-[#C7C7CC] bg-white'
+                      }`}
+                    >
+                      {isSelected && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTaskComplete(task)}
+                      aria-label="Toggle task complete"
+                      className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2 transition ${
+                        checked
+                          ? 'border-[#34C759] bg-[#34C759] text-white'
+                          : 'border-[#C7C7CC] bg-white'
+                      }`}
+                    >
+                      {checked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                    </button>
+                  )}
 
                   <button
                     type="button"
                     onClick={() =>
-                      setExpandedTasks((prev) => ({ ...prev, [task.id]: !prev[task.id] }))
+                      selectMode
+                        ? toggleSelectTask(task.id)
+                        : setExpandedTasks((prev) => ({ ...prev, [task.id]: !prev[task.id] }))
                     }
                     className="min-w-0 flex-1 text-left"
                   >
                     <div className="flex items-center gap-1.5">
                       <span
                         className={`truncate text-[14.5px] font-semibold ${
-                          task.is_completed ? 'text-[#8E8E93] line-through' : 'text-[#1C1C1E]'
+                          checked ? 'text-[#8E8E93] line-through' : 'text-[#1C1C1E]'
                         }`}
                       >
                         {task.title}
@@ -515,9 +609,10 @@ export default function RoadmapTab({
                     </div>
 
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#8E8E93]">
-                      {task.is_completed && task.completed_at && (
+                      {checked && (
                         <span className="font-semibold text-[#248A3D]">
-                          ✓ {task.completed_by || 'Team'} · {formatShortDate(task.completed_at)}
+                          ✓ {task.completed_by || currentUser.display_name} ·{' '}
+                          {formatShortDate(task.completed_at || new Date().toISOString())}
                         </span>
                       )}
                       {task.contact_name && <span>👤 {task.contact_name}</span>}
@@ -530,56 +625,56 @@ export default function RoadmapTab({
                           📞 {task.contact_phone}
                         </a>
                       )}
-                      {task.notes && <span className="truncate max-w-[160px]">📝 {task.notes}</span>}
+                      {task.notes && <span className="max-w-[150px] truncate">📝 {task.notes}</span>}
                       {taskFilesCount > 0 && (
                         <span className="font-medium text-[#007AFF]">🧾 {taskFilesCount}</span>
                       )}
                     </div>
                   </button>
 
-                  {/* Right Price + Side Note (i) + Expand Chevron */}
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setDetailTarget({ kind: 'task', item: task })}
-                      className={`rounded-lg px-2 py-1 text-[12.5px] font-semibold tabular-nums ${
-                        displayPrice
-                          ? task.price_paid
-                            ? 'bg-[#34C759]/15 text-[#248A3D]'
-                            : 'bg-[#F2F2F7] text-[#1C1C1E]'
-                          : 'bg-[#F2F2F7] text-[#007AFF]'
-                      }`}
-                    >
-                      {displayPrice || '+$'}
-                    </button>
+                  {!selectMode && (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setDetailTarget({ kind: 'task', item: task })}
+                        className={`rounded-lg px-2 py-1 text-[12px] font-semibold tabular-nums ${
+                          displayPrice
+                            ? task.price_paid
+                              ? 'bg-[#34C759]/15 text-[#248A3D]'
+                              : 'bg-[#F2F2F7] text-[#1C1C1E]'
+                            : 'bg-[#F2F2F7] text-[#007AFF]'
+                        }`}
+                      >
+                        {displayPrice || '+$'}
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setDetailTarget({ kind: 'task', item: task })}
-                      aria-label="Open side note and details"
-                      className="flex h-7 w-7 items-center justify-center rounded-full text-[#007AFF] active:bg-[#007AFF]/10"
-                    >
-                      <Info className="h-[17px] w-[17px]" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => setDetailTarget({ kind: 'task', item: task })}
+                        aria-label="Open side note and details"
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-[#007AFF] active:bg-[#007AFF]/10"
+                      >
+                        <Info className="h-[17px] w-[17px]" />
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedTasks((prev) => ({ ...prev, [task.id]: !prev[task.id] }))
-                      }
-                      aria-label="Expand sections"
-                      className="flex h-7 w-6 items-center justify-center text-[#C7C7CC]"
-                    >
-                      {isOpen ? (
-                        <ChevronDown className="h-4 w-4 text-[#8E8E93]" />
-                      ) : (
-                        <ChevronRight className="h-4 w-4" />
-                      )}
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedTasks((prev) => ({ ...prev, [task.id]: !prev[task.id] }))
+                        }
+                        aria-label="Expand sections"
+                        className="flex h-7 w-6 items-center justify-center text-[#C7C7CC]"
+                      >
+                        {isOpen ? (
+                          <ChevronDown className="h-4 w-4 text-[#8E8E93]" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {/* Expandable Sections (Section 1 / Section 2 / Section 3) */}
                 {isOpen && (
                   <div className="border-t border-black/[0.06] bg-[#F9F9FB]">
                     {taskSections.map((sec) => {
@@ -588,6 +683,7 @@ export default function RoadmapTab({
                         .sort((a, b) => a.sort_order - b.sort_order);
                       const secSub = getSectionSubtotal(sec.id);
                       const secOpen = expandedSections[sec.id] !== false;
+                      const isAddingHere = activeAddStepSectionId === sec.id;
 
                       return (
                         <div key={sec.id} className="border-b border-black/[0.06] last:border-b-0">
@@ -599,7 +695,7 @@ export default function RoadmapTab({
                                 [sec.id]: prev[sec.id] === false,
                               }))
                             }
-                            className="flex w-full items-center justify-between gap-2 bg-[#F2F2F7]/80 px-3 py-1.5 text-left"
+                            className="flex w-full items-center justify-between gap-2 bg-[#F2F2F7]/85 px-3 py-1.5 text-left"
                           >
                             <span className="truncate text-[12px] font-semibold text-[#3C3C43]">
                               {sec.title}
@@ -611,7 +707,7 @@ export default function RoadmapTab({
                                 </span>
                               )}
                               <span className="text-[11px] font-medium tabular-nums text-[#8E8E93]">
-                                {secSteps.filter((s) => s.is_completed).length}/{secSteps.length}
+                                {secSteps.filter((s) => isStepChecked(s)).length}/{secSteps.length}
                               </span>
                             </div>
                           </button>
@@ -619,40 +715,60 @@ export default function RoadmapTab({
                           {secOpen && (
                             <div className="divide-y divide-black/[0.05] bg-white">
                               {secSteps.map((st) => {
+                                const stChecked = isStepChecked(st);
+                                const stSelected = selectedStepIds.includes(st.id);
                                 const stepFilesCount = files.filter(
                                   (f) => f.step_id === st.id
                                 ).length;
                                 return (
                                   <div
                                     key={st.id}
-                                    className="flex items-center gap-2.5 py-2 pl-5 pr-3"
+                                    className={`flex items-center gap-2.5 py-2 pl-4 pr-3 ${
+                                      stSelected ? 'bg-[#FF3B30]/[0.05]' : ''
+                                    }`}
                                   >
-                                    <button
-                                      type="button"
-                                      onClick={() => handleToggleStepComplete(st)}
-                                      className={`flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full border-2 ${
-                                        st.is_completed
-                                          ? 'border-[#34C759] bg-[#34C759] text-white'
-                                          : 'border-[#C7C7CC] bg-white'
-                                      }`}
-                                    >
-                                      {st.is_completed && <Check className="h-3 w-3 stroke-[3]" />}
-                                    </button>
+                                    {selectMode ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleSelectStep(st.id)}
+                                        className={`flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-md border-2 ${
+                                          stSelected
+                                            ? 'border-[#FF3B30] bg-[#FF3B30] text-white'
+                                            : 'border-[#C7C7CC] bg-white'
+                                        }`}
+                                      >
+                                        {stSelected && <Check className="h-3 w-3 stroke-[3]" />}
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleStepComplete(st)}
+                                        className={`flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full border-2 ${
+                                          stChecked
+                                            ? 'border-[#34C759] bg-[#34C759] text-white'
+                                            : 'border-[#C7C7CC] bg-white'
+                                        }`}
+                                      >
+                                        {stChecked && <Check className="h-3 w-3 stroke-[3]" />}
+                                      </button>
+                                    )}
 
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        setDetailTarget({
-                                          kind: 'step',
-                                          item: st,
-                                          parentTask: task,
-                                        })
+                                        selectMode
+                                          ? toggleSelectStep(st.id)
+                                          : setDetailTarget({
+                                              kind: 'step',
+                                              item: st,
+                                              parentTask: task,
+                                            })
                                       }
                                       className="min-w-0 flex-1 text-left"
                                     >
                                       <div
                                         className={`text-[13.5px] leading-snug ${
-                                          st.is_completed
+                                          stChecked
                                             ? 'text-[#8E8E93] line-through'
                                             : 'text-[#1C1C1E]'
                                         }`}
@@ -660,10 +776,12 @@ export default function RoadmapTab({
                                         {st.title}
                                       </div>
                                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10.5px] text-[#8E8E93]">
-                                        {st.is_completed && st.completed_at && (
+                                        {stChecked && (
                                           <span className="font-semibold text-[#248A3D]">
-                                            ✓ {st.completed_by || 'Team'} ·{' '}
-                                            {formatShortDate(st.completed_at)}
+                                            ✓ {st.completed_by || currentUser.display_name} ·{' '}
+                                            {formatShortDate(
+                                              st.completed_at || new Date().toISOString()
+                                            )}
                                           </span>
                                         )}
                                         {st.contact_name && <span>👤 {st.contact_name}</span>}
@@ -672,186 +790,238 @@ export default function RoadmapTab({
                                             📞 {st.contact_phone}
                                           </span>
                                         )}
-                                        {st.notes && <span className="truncate max-w-[140px]">📝 {st.notes}</span>}
+                                        {st.notes && (
+                                          <span className="max-w-[130px] truncate">
+                                            📝 {st.notes}
+                                          </span>
+                                        )}
                                         {stepFilesCount > 0 && (
                                           <span className="text-[#007AFF]">🧾 {stepFilesCount}</span>
                                         )}
                                       </div>
                                     </button>
 
-                                    <div className="flex shrink-0 items-center gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setDetailTarget({
-                                            kind: 'step',
-                                            item: st,
-                                            parentTask: task,
-                                          })
-                                        }
-                                        className={`rounded-md px-2 py-0.5 text-[12px] font-semibold tabular-nums ${
-                                          st.quote_price != null
-                                            ? st.price_paid
-                                              ? 'bg-[#34C759]/15 text-[#248A3D]'
-                                              : 'bg-[#F2F2F7] text-[#1C1C1E]'
-                                            : 'text-[#007AFF]'
-                                        }`}
-                                      >
-                                        {st.quote_price != null
-                                          ? formatMoney(
-                                              st.quote_price,
-                                              st.quote_currency || project.default_currency
-                                            )
-                                          : '+$'}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setDetailTarget({
-                                            kind: 'step',
-                                            item: st,
-                                            parentTask: task,
-                                          })
-                                        }
-                                        aria-label="Step side note"
-                                        className="flex h-7 w-7 items-center justify-center rounded-full text-[#007AFF]"
-                                      >
-                                        <Info className="h-4 w-4" />
-                                      </button>
-                                    </div>
+                                    {!selectMode && (
+                                      <div className="flex shrink-0 items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setDetailTarget({
+                                              kind: 'step',
+                                              item: st,
+                                              parentTask: task,
+                                            })
+                                          }
+                                          className={`rounded-md px-2 py-0.5 text-[12px] font-semibold tabular-nums ${
+                                            st.quote_price != null
+                                              ? st.price_paid
+                                                ? 'bg-[#34C759]/15 text-[#248A3D]'
+                                                : 'bg-[#F2F2F7] text-[#1C1C1E]'
+                                              : 'text-[#007AFF]'
+                                          }`}
+                                        >
+                                          {st.quote_price != null
+                                            ? formatMoney(
+                                                st.quote_price,
+                                                st.quote_currency || project.default_currency
+                                              )
+                                            : '+$'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setDetailTarget({
+                                              kind: 'step',
+                                              item: st,
+                                              parentTask: task,
+                                            })
+                                          }
+                                          aria-label="Step side note"
+                                          className="flex h-7 w-7 items-center justify-center rounded-full text-[#007AFF]"
+                                        >
+                                          <Info className="h-4 w-4" />
+                                        </button>
+                                      </div>
+                                    )}
                                   </div>
                                 );
                               })}
 
-                              <div className="flex items-center gap-2 py-2 pl-5 pr-3">
-                                <input
-                                  value={stepDrafts[sec.id] || ''}
-                                  onChange={(e) =>
-                                    setStepDrafts((prev) => ({
-                                      ...prev,
-                                      [sec.id]: e.target.value,
-                                    }))
-                                  }
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      handleAddStep(sec.id, task.location_id);
-                                    }
-                                  }}
-                                  placeholder="+ Add step..."
-                                  className="h-9 flex-1 rounded-lg bg-[#F2F2F7] px-3 text-[16px] outline-none placeholder:text-[#8E8E93]"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleAddStep(sec.id, task.location_id)}
-                                  className="h-9 rounded-lg bg-[#007AFF] px-3 text-[13px] font-semibold text-white"
-                                >
-                                  Add
-                                </button>
-                              </div>
+                              {!selectMode && (
+                                <div className="py-1.5 pl-4 pr-3">
+                                  {isAddingHere ? (
+                                    <div className="flex items-center gap-2">
+                                      <input
+                                        autoFocus
+                                        value={stepDraft}
+                                        onChange={(e) => setStepDraft(e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            handleAddStep(sec.id, task.location_id);
+                                          }
+                                        }}
+                                        placeholder="Step title..."
+                                        className="h-9 flex-1 rounded-lg bg-[#F2F2F7] px-3 text-[16px] outline-none"
+                                      />
+                                      <button
+                                        type="button"
+                                        disabled={submittingStepSecId === sec.id || !stepDraft.trim()}
+                                        onClick={() => handleAddStep(sec.id, task.location_id)}
+                                        className="h-9 rounded-lg bg-[#007AFF] px-3 text-[13px] font-semibold text-white disabled:opacity-40"
+                                      >
+                                        {submittingStepSecId === sec.id ? '...' : 'Add'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setActiveAddStepSectionId(null);
+                                          setStepDraft('');
+                                        }}
+                                        className="h-9 px-2 text-[13px] text-[#8E8E93]"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setActiveAddStepSectionId(sec.id);
+                                        setStepDraft('');
+                                      }}
+                                      className="inline-flex items-center gap-1 py-1 text-[12.5px] font-semibold text-[#007AFF]"
+                                    >
+                                      <Plus className="h-3.5 w-3.5" />
+                                      <span>Add step</span>
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>
                       );
                     })}
 
-                    <div className="px-3 py-2">
-                      {addingSectionTaskId === task.id ? (
-                        <div className="flex gap-2">
-                          <input
-                            value={newSectionTitle}
-                            onChange={(e) => setNewSectionTitle(e.target.value)}
-                            placeholder={`Section ${taskSections.length + 1}: ...`}
-                            className="h-9 flex-1 rounded-lg bg-white px-3 text-[16px] outline-none"
-                          />
+                    {!selectMode && (
+                      <div className="px-3 py-2">
+                        {addingSectionTaskId === task.id ? (
+                          <div className="flex gap-2">
+                            <input
+                              value={newSectionTitle}
+                              onChange={(e) => setNewSectionTitle(e.target.value)}
+                              placeholder={`Section ${taskSections.length + 1}: ...`}
+                              className="h-9 flex-1 rounded-lg bg-white px-3 text-[16px] outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleAddSection(task.id)}
+                              className="h-9 rounded-lg bg-[#007AFF] px-3 text-[13px] font-semibold text-white"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAddingSectionTaskId(null)}
+                              className="h-9 rounded-lg bg-white px-2.5 text-[13px] text-[#8E8E93]"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
                           <button
                             type="button"
-                            onClick={() => handleAddSection(task.id)}
-                            className="h-9 rounded-lg bg-[#007AFF] px-3 text-[13px] font-semibold text-white"
+                            onClick={() => {
+                              setAddingSectionTaskId(task.id);
+                              setNewSectionTitle(`Section ${taskSections.length + 1}: `);
+                            }}
+                            className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#007AFF]"
                           >
-                            Save
+                            <Plus className="h-3.5 w-3.5" />
+                            <span>Add Section</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setAddingSectionTaskId(null)}
-                            className="h-9 rounded-lg bg-white px-2.5 text-[13px] text-[#8E8E93]"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAddingSectionTaskId(task.id);
-                            setNewSectionTitle(`Section ${taskSections.length + 1}: `);
-                          }}
-                          className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#007AFF]"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>Add Section</span>
-                        </button>
-                      )}
-                    </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
             );
           })}
 
-          <button
-            type="button"
-            onClick={() => openAddTaskForLocation(loc ? loc.id : '')}
-            className="flex h-10 w-full items-center gap-1.5 px-3 text-[13.5px] font-semibold text-[#007AFF] active:bg-[#F2F2F7]"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Add line at {loc ? loc.name : 'General'}</span>
-          </button>
+          {!selectMode && (
+            <button
+              type="button"
+              onClick={() => openAddTaskForLocation(loc ? loc.id : '')}
+              className="flex h-10 w-full items-center gap-1.5 px-3 text-[13.5px] font-semibold text-[#007AFF] active:bg-[#F2F2F7]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add line at {loc ? loc.name : 'General'}</span>
+            </button>
+          )}
         </div>
       </section>
     );
   };
 
   return (
-    <div className="space-y-3.5">
-      {/* Top Running Total + Quick Receipts Access */}
-      <div className="flex items-center justify-between gap-2 rounded-2xl bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
-        <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93]">
-            Top Total · {doneTaskCount}/{tasks.length} Done
+    <div className="space-y-3">
+      {/* Top Running Total + Select / Receipts / Stop */}
+      <div className="rounded-2xl bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10.5px] font-semibold uppercase tracking-wide text-[#8E8E93]">
+              Top Total · {doneTaskCount}/{tasks.length} Done
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-[20px] font-bold tabular-nums text-[#1C1C1E]">
+                {formatMoney(totals.combined, project.default_currency)}
+              </span>
+              <span className="text-[12px] font-medium tabular-nums text-[#8E8E93]">
+                Paid {formatMoney(totals.paid, project.default_currency)}
+              </span>
+            </div>
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-[20px] font-bold tabular-nums text-[#1C1C1E]">
-              {formatMoney(totals.combined, project.default_currency)}
-            </span>
-            <span className="text-[12px] font-medium tabular-nums text-[#8E8E93]">
-              Paid {formatMoney(totals.paid, project.default_currency)}
-            </span>
-          </div>
-        </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setShowQuickReceipts(true)}
-            className="flex h-9 items-center gap-1 rounded-full bg-[#F2F2F7] px-3 text-[12.5px] font-semibold text-[#007AFF] active:opacity-75"
-          >
-            <Receipt className="h-3.5 w-3.5" />
-            <span>Receipts ({receiptFiles.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={openNewLocationModal}
-            className="flex h-9 items-center gap-1 rounded-full bg-[#007AFF] px-3 text-[12.5px] font-semibold text-white active:opacity-80"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Stop</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectMode((p) => !p);
+                setSelectedTaskIds([]);
+                setSelectedStepIds([]);
+              }}
+              className={`h-8 rounded-full px-3 text-[12.5px] font-semibold ${
+                selectMode
+                  ? 'bg-[#FF3B30]/12 text-[#FF3B30]'
+                  : 'bg-[#F2F2F7] text-[#3C3C43]'
+              }`}
+            >
+              {selectMode ? 'Cancel' : 'Select'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowQuickReceipts(true)}
+              className="flex h-8 items-center gap-1 rounded-full bg-[#F2F2F7] px-2.5 text-[12.5px] font-semibold text-[#007AFF]"
+            >
+              <Receipt className="h-3.5 w-3.5" />
+              <span>{receiptFiles.length}</span>
+            </button>
+            <button
+              type="button"
+              onClick={openNewLocationModal}
+              className="flex h-8 items-center gap-0.5 rounded-full bg-[#007AFF] px-3 text-[12.5px] font-semibold text-white"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Stop</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Pick Location First — Horizontal Stop Selector */}
-      <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+      {/* Pick Location First — Clean Native Pill Strip (No Scrollbar) */}
+      <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
         <button
           type="button"
           onClick={() => setSelectedLocId('all')}
@@ -861,7 +1031,7 @@ export default function RoadmapTab({
               : 'bg-white text-[#3C3C43] shadow-[0_1px_2px_rgba(0,0,0,0.05)]'
           }`}
         >
-          All Stops ({orderedLocations.length})
+          All ({orderedLocations.length})
         </button>
 
         {orderedLocations.map((loc, idx) => (
@@ -876,7 +1046,6 @@ export default function RoadmapTab({
             }`}
           >
             {idx + 1}. {loc.name}
-            {loc.city ? ` · ${loc.city}` : ''}
           </button>
         ))}
 
@@ -933,7 +1102,42 @@ export default function RoadmapTab({
         </div>
       </div>
 
-      {/* Side Note & Line Detail Sheet */}
+      {/* Multi-Select Bulk Action Bar */}
+      {selectMode && (
+        <div className="fixed bottom-[64px] left-0 right-0 z-30 border-t border-black/[0.08] bg-white/95 px-4 py-2.5 backdrop-blur-xl safe-bottom">
+          <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                if (totalSelectedCount > 0) {
+                  setSelectedTaskIds([]);
+                  setSelectedStepIds([]);
+                } else {
+                  setSelectedTaskIds(tasks.map((t) => t.id));
+                  setSelectedStepIds(steps.map((s) => s.id));
+                }
+              }}
+              className="text-[14px] font-semibold text-[#007AFF]"
+            >
+              {totalSelectedCount > 0 ? 'Clear Selection' : 'Select All'}
+            </button>
+            <button
+              type="button"
+              disabled={totalSelectedCount === 0 || bulkDeleting}
+              onClick={handleBulkDelete}
+              className="flex h-10 items-center gap-1.5 rounded-full bg-[#FF3B30] px-4 text-[14px] font-semibold text-white disabled:opacity-40"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span>
+                {bulkDeleting
+                  ? 'Deleting...'
+                  : `Delete Selected (${totalSelectedCount})`}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {detailTarget && (
         <ItemDetailSheet
           project={project}
@@ -1088,11 +1292,11 @@ export default function RoadmapTab({
               <h2 className="text-[16px] font-semibold text-[#1C1C1E]">Add Requirement</h2>
               <button
                 type="button"
-                disabled={!tTitle.trim()}
+                disabled={!tTitle.trim() || creatingTask}
                 onClick={handleCreateTask}
                 className="text-[16px] font-semibold text-[#007AFF] disabled:opacity-40"
               >
-                Add
+                {creatingTask ? 'Adding...' : 'Add'}
               </button>
             </div>
 
@@ -1199,7 +1403,7 @@ export default function RoadmapTab({
         </div>
       )}
 
-      {/* Quick Receipts & Quotes Drawer (from Top Pill) */}
+      {/* Quick Receipts & Quotes Drawer */}
       {showQuickReceipts && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 sm:items-center sm:p-4">
           <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-[24px] bg-[#F2F2F7] p-4 sm:rounded-[24px] safe-bottom">

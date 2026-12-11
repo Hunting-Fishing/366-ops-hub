@@ -406,6 +406,27 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ ok: true });
     }
 
+    if (action === "bulk_delete") {
+      const taskIds = Array.isArray(p.task_ids)
+        ? p.task_ids.map((id) => String(id).trim()).filter(Boolean)
+        : [];
+      const stepIds = Array.isArray(p.step_ids)
+        ? p.step_ids.map((id) => String(id).trim()).filter(Boolean)
+        : [];
+
+      if (stepIds.length > 0) {
+        await sql`delete from ops_hub.task_steps where id = any(${stepIds}::uuid[])`;
+      }
+      if (taskIds.length > 0) {
+        await sql`delete from ops_hub.tasks where id = any(${taskIds}::uuid[])`;
+      }
+      return jsonResponse({
+        ok: true,
+        deleted_tasks: taskIds.length,
+        deleted_steps: stepIds.length,
+      });
+    }
+
     if (action === "create_contact") {
       const [contact] = await sql`
         insert into ops_hub.contacts (project_id, name, role_org, phone, email, notes)

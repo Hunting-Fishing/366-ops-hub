@@ -205,6 +205,7 @@ export default function App() {
     return (
       <ProjectWorkspace
         project={activeProject}
+        allProjects={projects}
         tasks={tasks.filter((t) => t.project_id === activeProject.id)}
         sections={sections.filter((s) => s.project_id === activeProject.id)}
         steps={steps.filter((st) => st.project_id === activeProject.id)}

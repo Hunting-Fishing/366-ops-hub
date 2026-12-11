@@ -29,6 +29,7 @@ type TabKey = 'roadmap' | 'costs' | 'receipts' | 'board';
 
 interface ProjectWorkspaceProps {
   project: OpsProject;
+  allProjects: OpsProject[];
   tasks: OpsTask[];
   sections: OpsTaskSection[];
   steps: OpsTaskStep[];
@@ -44,6 +45,7 @@ interface ProjectWorkspaceProps {
 
 export default function ProjectWorkspace({
   project,
+  allProjects,
   tasks,
   sections,
   steps,
@@ -87,7 +89,7 @@ export default function ProjectWorkspace({
   return (
     <div className="min-h-screen bg-[#F2F2F7] pb-24 safe-top">
       <header className="sticky top-0 z-20 border-b border-black/[0.08] bg-[#F2F2F7]/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-2 px-2 py-2.5">
+        <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-2 py-2.5">
           <button
             type="button"
             onClick={onBack}
@@ -120,7 +122,7 @@ export default function ProjectWorkspace({
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl px-3.5 pt-3">
+      <main className="mx-auto max-w-lg px-3.5 pt-3">
         {activeTab === 'roadmap' && (
           <RoadmapTab
             project={project}
@@ -138,7 +140,9 @@ export default function ProjectWorkspace({
         {activeTab === 'costs' && (
           <CostsTab
             project={project}
+            allProjects={allProjects}
             tasks={tasks}
+            sections={sections}
             steps={steps}
             costs={costs}
             currentUser={currentUser}
@@ -157,6 +161,11 @@ export default function ProjectWorkspace({
         {activeTab === 'board' && (
           <BoardTab
             project={project}
+            locations={locations}
+            tasks={tasks}
+            sections={sections}
+            steps={steps}
+            files={files}
             whiteboard={whiteboard}
             currentUser={currentUser}
             onRefresh={onRefresh}
@@ -165,7 +174,7 @@ export default function ProjectWorkspace({
       </main>
 
       <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-black/[0.08] bg-white/88 backdrop-blur-2xl safe-bottom">
-        <div className="mx-auto grid max-w-2xl grid-cols-4">
+        <div className="mx-auto grid max-w-lg grid-cols-4">
           {tabs.map((t) => {
             const active = activeTab === t.key;
             return (

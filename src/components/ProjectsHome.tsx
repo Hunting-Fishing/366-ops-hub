@@ -159,7 +159,7 @@ export default function ProjectsHome({
   return (
     <div className="min-h-screen bg-[#F2F2F7] pb-12 safe-top safe-bottom">
       <header className="sticky top-0 z-20 border-b border-black/[0.08] bg-[#F2F2F7]/85 px-4 pb-3 pt-3 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-2xl items-end justify-between">
+        <div className="mx-auto flex max-w-lg items-end justify-between">
           <div>
             <div className="text-[12px] font-medium text-[#8E8E93]">
               366 Industries · {currentUser.display_name}
@@ -189,7 +189,7 @@ export default function ProjectsHome({
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl space-y-4 px-4 pt-4">
+      <main className="mx-auto max-w-lg space-y-4 px-4 pt-4">
         <InstallAppBanner />
 
         <div className="grid grid-cols-3 gap-2.5">

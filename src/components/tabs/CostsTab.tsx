@@ -5,6 +5,7 @@ import type {
   OpsCost,
   OpsProject,
   OpsTask,
+  OpsTaskSection,
   OpsTaskStep,
   OpsTeamMember,
 } from '../../lib/types';
@@ -15,7 +16,9 @@ import Calculator from '../Calculator';
 
 interface CostsTabProps {
   project: OpsProject;
+  allProjects: OpsProject[];
   tasks: OpsTask[];
+  sections: OpsTaskSection[];
   steps: OpsTaskStep[];
   costs: OpsCost[];
   currentUser: OpsTeamMember;
@@ -24,7 +27,9 @@ interface CostsTabProps {
 
 export default function CostsTab({
   project,
+  allProjects,
   tasks,
+  sections,
   steps,
   costs,
   currentUser,
@@ -68,7 +73,7 @@ export default function CostsTab({
       })),
   ];
 
-  const handleUseCalculatedAmount = (val: number) => {
+  const handleQuickAddCost = (val: number) => {
     setAmount(String(val));
     setCurrency(project.default_currency);
     setShowAdd(true);
@@ -154,7 +159,7 @@ export default function CostsTab({
       >
         <span className="flex items-center gap-2">
           <CalcIcon className="h-4 w-4 text-[#FF9500]" />
-          <span>Calculator</span>
+          <span>Linked Calculator</span>
         </span>
         <span className="text-[13px] font-semibold text-[#007AFF]">
           {showCalc ? 'Hide' : 'Show'}
@@ -163,8 +168,13 @@ export default function CostsTab({
 
       {showCalc && (
         <Calculator
-          currency={project.default_currency}
-          onUseAmount={handleUseCalculatedAmount}
+          project={project}
+          allProjects={allProjects}
+          tasks={tasks}
+          sections={sections}
+          steps={steps}
+          onQuickAddCost={handleQuickAddCost}
+          onRefresh={onRefresh}
         />
       )}
 
