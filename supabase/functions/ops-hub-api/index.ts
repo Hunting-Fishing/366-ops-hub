@@ -38,6 +38,17 @@ function toNullableUuid(v: unknown): string | null {
   return s ? s : null;
 }
 
+function toNullableDate(v: unknown): string | null {
+  if (v === null || v === undefined || v === "") return null;
+  if (v instanceof Date) {
+    return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
+  }
+  const s = String(v).trim();
+  if (!s) return null;
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s);
+  return m ? m[1] : null;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { status: 200, headers: CORS_HEADERS });
@@ -139,9 +150,10 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "create_project") {
+      const targetDate = toNullableDate(p.target_date);
       const [created] = await sql`
         insert into ops_hub.projects (
-          slug, name, subtitle, country_region, accent_color, default_currency, sort_order
+          slug, name, subtitle, country_region, accent_color, default_currency, target_date, sort_order
         )
         values (
           ${String(p.slug ?? "")},
@@ -150,6 +162,7 @@ Deno.serve(async (req: Request) => {
           ${String(p.country_region ?? "")},
           ${String(p.accent_color ?? "#007AFF")},
           ${String(p.default_currency ?? "PHP")},
+          ${targetDate}::date,
           ${toNum(p.sort_order, 1)}
         )
         returning *
@@ -161,24 +174,30 @@ Deno.serve(async (req: Request) => {
       const id = String(p.id ?? "");
       if (!id) return jsonResponse({ error: "missing_id" }, 400);
 
-      if (typeof p.notes === "string" && p.name === undefined) {
-        const [updated] = await sql`
-          update ops_hub.projects
-          set notes = ${p.notes}, updated_at = now()
-          where id = ${id}::uuid
-          returning *
-        `;
-        return jsonResponse({ project: updated });
-      }
+      const existingRows = await sql`
+        select * from ops_hub.projects where id = ${id}::uuid limit 1
+      `;
+      const cur = existingRows[0];
+      if (!cur) return jsonResponse({ error: "not_found" }, 404);
+
+      const nextName = "name" in p ? String(p.name ?? cur.name) : cur.name;
+      const nextSubtitle = "subtitle" in p ? String(p.subtitle ?? "") : cur.subtitle;
+      const nextRegion = "country_region" in p ? String(p.country_region ?? "") : cur.country_region;
+      const nextCurrency = "default_currency" in p ? String(p.default_currency ?? cur.default_currency) : cur.default_currency;
+      const nextRate = "exchange_rate_php" in p ? toNum(p.exchange_rate_php, 58) : toNum(cur.exchange_rate_php, 58);
+      const nextNotes = "notes" in p ? String(p.notes ?? "") : cur.notes;
+      const nextTargetDate = "target_date" in p ? toNullableDate(p.target_date) : toNullableDate(cur.target_date);
 
       const [updated] = await sql`
         update ops_hub.projects
         set
-          name = ${String(p.name ?? "")},
-          subtitle = ${String(p.subtitle ?? "")},
-          country_region = ${String(p.country_region ?? "")},
-          default_currency = ${String(p.default_currency ?? "PHP")},
-          exchange_rate_php = ${toNum(p.exchange_rate_php, 58)},
+          name = ${nextName},
+          subtitle = ${nextSubtitle},
+          country_region = ${nextRegion},
+          default_currency = ${nextCurrency},
+          exchange_rate_php = ${nextRate},
+          notes = ${nextNotes},
+          target_date = ${nextTargetDate}::date,
           updated_at = now()
         where id = ${id}::uuid
         returning *
@@ -215,11 +234,13 @@ Deno.serve(async (req: Request) => {
       const projectId = String(p.project_id ?? "");
       const fee = toNullableNum(p.fee_estimate);
       const locId = toNullableUuid(p.location_id);
+      const dueDate = toNullableDate(p.due_date);
+      const dueTime = String(p.due_time ?? "").trim();
       const [task] = await sql`
         insert into ops_hub.tasks (
           project_id, title, category, agency, fee_estimate, fee_currency,
           location_id, contact_name, contact_phone, contact_email, price_paid,
-          notes, sort_order
+          due_date, due_time, notes, sort_order
         )
         values (
           ${projectId}::uuid,
@@ -233,6 +254,8 @@ Deno.serve(async (req: Request) => {
           ${String(p.contact_phone ?? "")},
           ${String(p.contact_email ?? "")},
           ${Boolean(p.price_paid)},
+          ${dueDate}::date,
+          ${dueTime},
           ${String(p.notes ?? "")},
           ${toNum(p.sort_order, 1)}
         )
@@ -272,6 +295,8 @@ Deno.serve(async (req: Request) => {
       const nextFee = "fee_estimate" in p ? toNullableNum(p.fee_estimate) : toNullableNum(cur.fee_estimate);
       const nextFeeCurrency = "fee_currency" in p ? String(p.fee_currency ?? cur.fee_currency) : cur.fee_currency;
       const nextPricePaid = "price_paid" in p ? Boolean(p.price_paid) : Boolean(cur.price_paid);
+      const nextDueDate = "due_date" in p ? toNullableDate(p.due_date) : toNullableDate(cur.due_date);
+      const nextDueTime = "due_time" in p ? String(p.due_time ?? "").trim() : String(cur.due_time ?? "");
       const nextCompleted = "is_completed" in p ? Boolean(p.is_completed) : Boolean(cur.is_completed);
       const nextCompletedBy = "completed_by" in p
         ? (p.completed_by === null ? null : String(p.completed_by))
@@ -295,6 +320,8 @@ Deno.serve(async (req: Request) => {
           fee_estimate = ${nextFee},
           fee_currency = ${nextFeeCurrency},
           price_paid = ${nextPricePaid},
+          due_date = ${nextDueDate}::date,
+          due_time = ${nextDueTime},
           is_completed = ${nextCompleted},
           completed_by = ${nextCompletedBy},
           completed_at = ${nextCompletedAt},
@@ -328,11 +355,13 @@ Deno.serve(async (req: Request) => {
     if (action === "create_step") {
       const locId = toNullableUuid(p.location_id);
       const quotePrice = toNullableNum(p.quote_price);
+      const dueDate = toNullableDate(p.due_date);
+      const dueTime = String(p.due_time ?? "").trim();
       const [step] = await sql`
         insert into ops_hub.task_steps (
           section_id, project_id, title, location_id,
           contact_name, contact_phone, contact_email,
-          quote_price, quote_currency, price_paid, notes, sort_order
+          quote_price, quote_currency, price_paid, due_date, due_time, notes, sort_order
         )
         values (
           ${String(p.section_id ?? "")}::uuid,
@@ -345,6 +374,8 @@ Deno.serve(async (req: Request) => {
           ${quotePrice},
           ${String(p.quote_currency ?? "PHP")},
           ${Boolean(p.price_paid)},
+          ${dueDate}::date,
+          ${dueTime},
           ${String(p.notes ?? "")},
           ${toNum(p.sort_order, 1)}
         )
@@ -371,6 +402,8 @@ Deno.serve(async (req: Request) => {
       const nextQuotePrice = "quote_price" in p ? toNullableNum(p.quote_price) : toNullableNum(cur.quote_price);
       const nextQuoteCurrency = "quote_currency" in p ? String(p.quote_currency ?? cur.quote_currency) : cur.quote_currency;
       const nextPricePaid = "price_paid" in p ? Boolean(p.price_paid) : Boolean(cur.price_paid);
+      const nextDueDate = "due_date" in p ? toNullableDate(p.due_date) : toNullableDate(cur.due_date);
+      const nextDueTime = "due_time" in p ? String(p.due_time ?? "").trim() : String(cur.due_time ?? "");
       const nextCompleted = "is_completed" in p ? Boolean(p.is_completed) : Boolean(cur.is_completed);
       const nextCompletedBy = "completed_by" in p
         ? (p.completed_by === null ? null : String(p.completed_by))
@@ -391,6 +424,8 @@ Deno.serve(async (req: Request) => {
           quote_price = ${nextQuotePrice},
           quote_currency = ${nextQuoteCurrency},
           price_paid = ${nextPricePaid},
+          due_date = ${nextDueDate}::date,
+          due_time = ${nextDueTime},
           is_completed = ${nextCompleted},
           completed_by = ${nextCompletedBy},
           completed_at = ${nextCompletedAt},

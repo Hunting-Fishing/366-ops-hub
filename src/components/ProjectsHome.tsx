@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import {
+  Bell,
+  Calendar,
   ChevronRight,
   Download,
   FolderKanban,
@@ -23,6 +25,13 @@ import { formatMoney, supabase } from '../lib/supabase';
 import { callOpsApi } from '../lib/opsApi';
 import { computeCombinedTotals } from '../lib/finance';
 import { downloadMasterExcel } from '../lib/excelExport';
+import {
+  buildGoogleCalendarUrl,
+  downloadIcsFile,
+  formatCalendarDateBadge,
+  normalizeDateKey,
+  type CalendarEventInput,
+} from '../lib/calendar';
 import InstallAppBanner from './InstallAppBanner';
 
 interface ProjectsHomeProps {
@@ -55,6 +64,8 @@ export default function ProjectsHome({
   onRefresh,
 }: ProjectsHomeProps) {
   const [showMenu, setShowMenu] = useState(false);
+  const [showMasterCal, setShowMasterCal] = useState(false);
+  const [calFilterProjId, setCalFilterProjId] = useState<string>('all');
   const [showNewProject, setShowNewProject] = useState(false);
   const [name, setName] = useState('');
   const [subtitle, setSubtitle] = useState('');
@@ -143,6 +154,113 @@ export default function ProjectsHome({
     }
   };
 
+  const masterCalItems = (() => {
+    const projMap = new Map(projects.map((p) => [p.id, p]));
+    const locMap = new Map(locations.map((l) => [l.id, l]));
+    const taskMap = new Map(tasks.map((t) => [t.id, t]));
+    const secMap = new Map(sections.map((s) => [s.id, s]));
+    const list: {
+      uid: string;
+      projectId: string;
+      projectName: string;
+      projectColor: string;
+      date: string;
+      time: string;
+      title: string;
+      kindLabel: string;
+      isCompleted: boolean;
+      calEvent: CalendarEventInput;
+    }[] = [];
+
+    for (const p of projects) {
+      const ymd = normalizeDateKey(p.target_date);
+      if (!ymd) continue;
+      list.push({
+        uid: `proj-${p.id}`,
+        projectId: p.id,
+        projectName: p.name,
+        projectColor: p.accent_color,
+        date: ymd,
+        time: '',
+        title: `${p.name} — Target Date`,
+        kindLabel: 'Milestone',
+        isCompleted: false,
+        calEvent: {
+          id: `proj-${p.id}`,
+          title: `${p.name} Target Date`,
+          date: ymd,
+          projectName: p.name,
+          location: p.country_region,
+          categoryLabel: 'Project Milestone',
+        },
+      });
+    }
+    for (const t of tasks) {
+      const ymd = normalizeDateKey(t.due_date);
+      if (!ymd) continue;
+      const p = projMap.get(t.project_id);
+      if (!p) continue;
+      const loc = t.location_id ? locMap.get(t.location_id) : undefined;
+      list.push({
+        uid: `task-${t.id}`,
+        projectId: p.id,
+        projectName: p.name,
+        projectColor: p.accent_color,
+        date: ymd,
+        time: t.due_time || '',
+        title: t.title,
+        kindLabel: t.category === 'permit' ? 'Permit' : 'Task',
+        isCompleted: t.is_completed,
+        calEvent: {
+          id: t.id,
+          title: t.title,
+          date: ymd,
+          time: t.due_time || '',
+          projectName: p.name,
+          location: loc ? `${loc.name}${loc.city ? ` (${loc.city})` : ''}` : p.country_region,
+          categoryLabel: t.category === 'permit' ? 'Permit' : 'Task',
+          details: t.notes,
+        },
+      });
+    }
+    for (const st of steps) {
+      const ymd = normalizeDateKey(st.due_date);
+      if (!ymd) continue;
+      const p = projMap.get(st.project_id);
+      const sec = secMap.get(st.section_id);
+      const parentTask = sec ? taskMap.get(sec.task_id) : undefined;
+      if (!p) continue;
+      const loc = (st.location_id && locMap.get(st.location_id)) ||
+        (parentTask?.location_id && locMap.get(parentTask.location_id)) ||
+        undefined;
+      list.push({
+        uid: `step-${st.id}`,
+        projectId: p.id,
+        projectName: p.name,
+        projectColor: p.accent_color,
+        date: ymd,
+        time: st.due_time || '',
+        title: st.title,
+        kindLabel: parentTask ? parentTask.title : 'Step',
+        isCompleted: st.is_completed,
+        calEvent: {
+          id: st.id,
+          title: st.title,
+          date: ymd,
+          time: st.due_time || '',
+          projectName: p.name,
+          location: loc ? `${loc.name}${loc.city ? ` (${loc.city})` : ''}` : p.country_region,
+          categoryLabel: parentTask ? `Step of ${parentTask.title}` : 'Step',
+          details: st.notes,
+        },
+      });
+    }
+    list.sort((a, b) => `${a.date} ${a.time || '23:59'}`.localeCompare(`${b.date} ${b.time || '23:59'}`));
+    return list;
+  })();
+
+  const upcomingMasterCount = masterCalItems.filter((i) => !i.isCompleted).length;
+
   const handleExport = () => {
     downloadMasterExcel({
       projects,
@@ -169,6 +287,20 @@ export default function ProjectsHome({
             </h1>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowMasterCal(true)}
+              aria-label="Master Calendar"
+              className="relative flex h-9 items-center gap-1 rounded-full bg-white px-3 text-[13px] font-semibold text-[#007AFF] shadow-sm active:opacity-70"
+            >
+              <Calendar className="h-4 w-4" />
+              <span>Cal</span>
+              {upcomingMasterCount > 0 && (
+                <span className="rounded-full bg-[#FF9500] px-1.5 py-0.2 text-[10px] font-bold text-white">
+                  {upcomingMasterCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setShowNewProject(true)}
@@ -251,6 +383,23 @@ export default function ProjectsHome({
                       {project.country_region}
                       {project.subtitle ? ` · ${project.subtitle}` : ''}
                     </div>
+                    {(() => {
+                      const nextEv = masterCalItems.find(
+                        (i) => i.projectId === project.id && !i.isCompleted
+                      );
+                      const nextBadge = nextEv
+                        ? formatCalendarDateBadge(nextEv.date, nextEv.time)
+                        : null;
+                      if (!nextBadge) return null;
+                      return (
+                        <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-[#007AFF]/10 px-1.5 py-0.5 text-[11px] font-semibold text-[#007AFF]">
+                          <Calendar className="h-3 w-3" />
+                          <span>
+                            Next: {nextBadge.text} · {nextEv?.title}
+                          </span>
+                        </div>
+                      );
+                    })()}
                     <div className="mt-2.5 flex items-center gap-2.5">
                       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#E5E5EA]">
                         <div
@@ -466,6 +615,145 @@ export default function ProjectsHome({
                   <LogOut className="h-4 w-4" />
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Master All-Projects Calendar Modal */}
+      {showMasterCal && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 sm:items-center sm:p-4">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-[24px] bg-[#F2F2F7] p-4 sm:rounded-[24px] safe-bottom">
+            <div className="mx-auto mb-2.5 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
+            <div className="mb-3 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  const evs = masterCalItems
+                    .filter((i) => !i.isCompleted)
+                    .map((i) => i.calEvent);
+                  if (evs.length > 0) {
+                    downloadIcsFile(evs, '366-all-projects-calendar.ics', '366 Ops Hub');
+                  }
+                }}
+                disabled={upcomingMasterCount === 0}
+                className="flex items-center gap-1 text-[13px] font-semibold text-[#248A3D] disabled:opacity-40"
+              >
+                <Bell className="h-3.5 w-3.5" />
+                <span>Sync All (.ics)</span>
+              </button>
+              <h2 className="text-[16px] font-semibold text-[#1C1C1E]">Master Schedule</h2>
+              <button
+                type="button"
+                onClick={() => setShowMasterCal(false)}
+                className="text-[16px] font-semibold text-[#007AFF]"
+              >
+                Done
+              </button>
+            </div>
+
+            <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => setCalFilterProjId('all')}
+                className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold ${
+                  calFilterProjId === 'all' ? 'bg-[#1C1C1E] text-white' : 'bg-white text-[#1C1C1E]'
+                }`}
+              >
+                All Projects ({masterCalItems.length})
+              </button>
+              {projects.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setCalFilterProjId(p.id)}
+                  className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold ${
+                    calFilterProjId === p.id ? 'bg-[#007AFF] text-white' : 'bg-white text-[#1C1C1E]'
+                  }`}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+
+            <div className="divide-y divide-black/[0.06] overflow-hidden rounded-2xl bg-white">
+              {(() => {
+                const filtered = masterCalItems.filter(
+                  (i) => calFilterProjId === 'all' || i.projectId === calFilterProjId
+                );
+                if (filtered.length === 0) {
+                  return (
+                    <div className="p-6 text-center text-[13.5px] text-[#8E8E93]">
+                      No dates scheduled yet. Open any project &gt; Calendar or tap ⓘ on a task to set dates.
+                    </div>
+                  );
+                }
+                return filtered.map((item) => {
+                  const badge = formatCalendarDateBadge(item.date, item.time, item.isCompleted);
+                  return (
+                    <div key={item.uid} className="px-3.5 py-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: item.projectColor }}
+                          />
+                          <span className="text-[11px] font-semibold text-[#8E8E93]">
+                            {item.projectName}
+                          </span>
+                        </div>
+                        {badge && (
+                          <span className="rounded bg-[#007AFF]/10 px-1.5 py-0.5 text-[10.5px] font-bold text-[#007AFF]">
+                            {badge.text}
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className={`mt-1 text-[14.5px] font-semibold ${
+                          item.isCompleted ? 'text-[#8E8E93] line-through' : 'text-[#1C1C1E]'
+                        }`}
+                      >
+                        {item.title}
+                      </div>
+                      <div className="mt-2 flex items-center gap-2">
+                        <a
+                          href={buildGoogleCalendarUrl(item.calEvent)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#007AFF]/12 px-2.5 text-[11.5px] font-semibold text-[#007AFF]"
+                        >
+                          <Calendar className="h-3 w-3" />
+                          <span>+ Google Cal</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadIcsFile(
+                              [item.calEvent],
+                              `${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`,
+                              item.projectName
+                            )
+                          }
+                          className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#34C759]/12 px-2.5 text-[11.5px] font-semibold text-[#248A3D]"
+                        >
+                          <Bell className="h-3 w-3" />
+                          <span>Phone Alert</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMasterCal(false);
+                            onSelectProject(item.projectId);
+                          }}
+                          className="ml-auto text-[12px] font-semibold text-[#007AFF]"
+                        >
+                          Open →
+                        </button>
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
             </div>
           </div>
         </div>

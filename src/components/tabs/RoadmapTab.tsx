@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Calendar,
   Camera,
   Check,
   ChevronDown,
@@ -29,6 +30,7 @@ import type {
 import { formatMoney, formatShortDate, OPS_BUCKET, supabase } from '../../lib/supabase';
 import { callOpsApi } from '../../lib/opsApi';
 import { computeCombinedTotals, convertCurrency } from '../../lib/finance';
+import { formatCalendarDateBadge } from '../../lib/calendar';
 import ItemDetailSheet, { type LineTarget } from '../ItemDetailSheet';
 
 interface RoadmapTabProps {
@@ -101,6 +103,7 @@ export default function RoadmapTab({
   const [tCurrency, setTCurrency] = useState<Currency>(project.default_currency);
   const [tPerson, setTPerson] = useState('');
   const [tPhone, setTPhone] = useState('');
+  const [tDueDate, setTDueDate] = useState('');
   const [tNotes, setTNotes] = useState('');
   const [tDefaultSections, setTDefaultSections] = useState(true);
 
@@ -253,6 +256,7 @@ export default function RoadmapTab({
     setTCurrency(project.default_currency);
     setTPerson('');
     setTPhone('');
+    setTDueDate('');
     setTNotes('');
     setTDefaultSections(true);
     setAddTaskOpen(true);
@@ -272,6 +276,7 @@ export default function RoadmapTab({
         fee_currency: tCurrency,
         contact_name: tPerson.trim(),
         contact_phone: tPhone.trim(),
+        due_date: tDueDate || null,
         notes: tNotes.trim(),
         sort_order: tasks.length + 1,
         create_default_sections: tDefaultSections,
@@ -609,6 +614,28 @@ export default function RoadmapTab({
                     </div>
 
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#8E8E93]">
+                      {(() => {
+                        const badge = formatCalendarDateBadge(task.due_date, task.due_time, checked);
+                        if (!badge) return null;
+                        const toneClass =
+                          badge.tone === 'overdue'
+                            ? 'bg-[#FF3B30]/12 text-[#D70015]'
+                            : badge.tone === 'today'
+                              ? 'bg-[#FF9500]/18 text-[#C93400]'
+                              : badge.tone === 'soon'
+                                ? 'bg-[#007AFF]/12 text-[#007AFF]'
+                                : badge.tone === 'done'
+                                  ? 'bg-[#34C759]/12 text-[#248A3D]'
+                                  : 'bg-[#F2F2F7] text-[#636366]';
+                        return (
+                          <span
+                            className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${toneClass}`}
+                          >
+                            <Calendar className="h-2.5 w-2.5" />
+                            <span>{badge.text}</span>
+                          </span>
+                        );
+                      })()}
                       {checked && (
                         <span className="font-semibold text-[#248A3D]">
                           ✓ {task.completed_by || currentUser.display_name} ·{' '}
@@ -776,6 +803,32 @@ export default function RoadmapTab({
                                         {st.title}
                                       </div>
                                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10.5px] text-[#8E8E93]">
+                                        {(() => {
+                                          const stBadge = formatCalendarDateBadge(
+                                            st.due_date,
+                                            st.due_time,
+                                            stChecked
+                                          );
+                                          if (!stBadge) return null;
+                                          const toneClass =
+                                            stBadge.tone === 'overdue'
+                                              ? 'bg-[#FF3B30]/12 text-[#D70015]'
+                                              : stBadge.tone === 'today'
+                                                ? 'bg-[#FF9500]/18 text-[#C93400]'
+                                                : stBadge.tone === 'soon'
+                                                  ? 'bg-[#007AFF]/12 text-[#007AFF]'
+                                                  : stBadge.tone === 'done'
+                                                    ? 'bg-[#34C759]/12 text-[#248A3D]'
+                                                    : 'bg-[#F2F2F7] text-[#636366]';
+                                          return (
+                                            <span
+                                              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9.5px] font-semibold ${toneClass}`}
+                                            >
+                                              <Calendar className="h-2.5 w-2.5" />
+                                              <span>{stBadge.text}</span>
+                                            </span>
+                                          );
+                                        })()}
                                         {stChecked && (
                                           <span className="font-semibold text-[#248A3D]">
                                             ✓ {st.completed_by || currentUser.display_name} ·{' '}
@@ -1357,6 +1410,15 @@ export default function RoadmapTab({
                     className="h-11 px-4 text-[16px] outline-none"
                   />
                 </div>
+                <label className="flex items-center justify-between border-b border-black/[0.06] px-4 py-2">
+                  <span className="text-[14px] text-[#8E8E93]">Due / Visit Date</span>
+                  <input
+                    type="date"
+                    value={tDueDate}
+                    onChange={(e) => setTDueDate(e.target.value)}
+                    className="bg-transparent text-[16px] outline-none"
+                  />
+                </label>
                 <textarea
                   rows={2}
                   value={tNotes}

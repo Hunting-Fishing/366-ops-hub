@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Calculator as CalcIcon,
+  Calendar as CalendarIcon,
   ChevronLeft,
   MapPinned,
   PenTool,
@@ -20,12 +21,14 @@ import type {
   OpsWhiteboard,
 } from '../lib/types';
 import { callOpsApi } from '../lib/opsApi';
+import { normalizeDateKey } from '../lib/calendar';
 import RoadmapTab from './tabs/RoadmapTab';
+import CalendarTab from './tabs/CalendarTab';
 import CostsTab from './tabs/CostsTab';
 import FilesTab from './tabs/FilesTab';
 import BoardTab from './tabs/BoardTab';
 
-type TabKey = 'roadmap' | 'costs' | 'receipts' | 'board';
+type TabKey = 'roadmap' | 'calendar' | 'costs' | 'receipts' | 'board';
 
 interface ProjectWorkspaceProps {
   project: OpsProject;
@@ -64,6 +67,7 @@ export default function ProjectWorkspace({
   const [region, setRegion] = useState(project.country_region);
   const [currency, setCurrency] = useState<Currency>(project.default_currency);
   const [rate, setRate] = useState(String(project.exchange_rate_php || 58));
+  const [targetDate, setTargetDate] = useState(normalizeDateKey(project.target_date));
 
   const handleSaveHeader = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,6 +78,7 @@ export default function ProjectWorkspace({
       country_region: region.trim(),
       default_currency: currency,
       exchange_rate_php: Number(rate) || 58,
+      target_date: targetDate || null,
     });
     setEditingHeader(false);
     await onRefresh();
@@ -81,6 +86,7 @@ export default function ProjectWorkspace({
 
   const tabs: { key: TabKey; label: string; icon: React.ReactNode }[] = [
     { key: 'roadmap', label: 'Roadmap', icon: <MapPinned className="h-[22px] w-[22px]" /> },
+    { key: 'calendar', label: 'Calendar', icon: <CalendarIcon className="h-[22px] w-[22px]" /> },
     { key: 'costs', label: 'Costs', icon: <CalcIcon className="h-[22px] w-[22px]" /> },
     { key: 'receipts', label: 'Receipts', icon: <Receipt className="h-[22px] w-[22px]" /> },
     { key: 'board', label: 'Board', icon: <PenTool className="h-[22px] w-[22px]" /> },
@@ -137,6 +143,18 @@ export default function ProjectWorkspace({
             onRefresh={onRefresh}
           />
         )}
+        {activeTab === 'calendar' && (
+          <CalendarTab
+            project={project}
+            locations={locations}
+            tasks={tasks}
+            sections={sections}
+            steps={steps}
+            files={files}
+            currentUser={currentUser}
+            onRefresh={onRefresh}
+          />
+        )}
         {activeTab === 'costs' && (
           <CostsTab
             project={project}
@@ -174,7 +192,7 @@ export default function ProjectWorkspace({
       </main>
 
       <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-black/[0.08] bg-white/88 backdrop-blur-2xl safe-bottom">
-        <div className="mx-auto grid max-w-lg grid-cols-4">
+        <div className="mx-auto grid max-w-lg grid-cols-5">
           {tabs.map((t) => {
             const active = activeTab === t.key;
             return (
@@ -254,6 +272,15 @@ export default function ProjectWorkspace({
                     className="h-12 w-full px-4 text-[16px] outline-none"
                   />
                 </div>
+                <label className="flex items-center justify-between border-t border-black/[0.06] px-4 py-2.5">
+                  <span className="text-[14px] text-[#8E8E93]">Target / Launch Date</span>
+                  <input
+                    type="date"
+                    value={targetDate}
+                    onChange={(e) => setTargetDate(e.target.value)}
+                    className="bg-transparent text-[16px] outline-none"
+                  />
+                </label>
               </div>
             </form>
           </div>

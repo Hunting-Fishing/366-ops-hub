@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
+  Bell,
+  Calendar,
   Camera,
   ExternalLink,
   FileText,
@@ -22,6 +24,11 @@ import type {
 } from '../lib/types';
 import { formatShortDate, OPS_BUCKET, supabase, toInputDate } from '../lib/supabase';
 import { callOpsApi } from '../lib/opsApi';
+import {
+  buildGoogleCalendarUrl,
+  downloadIcsFile,
+  normalizeDateKey,
+} from '../lib/calendar';
 
 export type LineTarget =
   | { kind: 'task'; item: OpsTask }
@@ -84,6 +91,8 @@ export default function ItemDetailSheet({
   const [contactName, setContactName] = useState(target.item.contact_name || '');
   const [contactPhone, setContactPhone] = useState(target.item.contact_phone || '');
   const [contactEmail, setContactEmail] = useState(target.item.contact_email || '');
+  const [dueDate, setDueDate] = useState(normalizeDateKey(target.item.due_date));
+  const [dueTime, setDueTime] = useState(target.item.due_time || '');
   const [notes, setNotes] = useState(target.item.notes || '');
 
   const [isCompleted, setIsCompleted] = useState(Boolean(target.item.is_completed));
@@ -146,6 +155,8 @@ export default function ItemDetailSheet({
           contact_name: contactName.trim(),
           contact_phone: contactPhone.trim(),
           contact_email: contactEmail.trim(),
+          due_date: dueDate || null,
+          due_time: dueTime.trim(),
           notes: notes.trim(),
           is_completed: isCompleted,
           completed_by: isCompleted ? completedBy.trim() || currentUser.display_name : null,
@@ -162,6 +173,8 @@ export default function ItemDetailSheet({
           contact_name: contactName.trim(),
           contact_phone: contactPhone.trim(),
           contact_email: contactEmail.trim(),
+          due_date: dueDate || null,
+          due_time: dueTime.trim(),
           notes: notes.trim(),
           is_completed: isCompleted,
           completed_by: isCompleted ? completedBy.trim() || currentUser.display_name : null,
@@ -343,6 +356,113 @@ export default function ItemDetailSheet({
                   className="h-5 w-5 accent-[#34C759]"
                 />
               </label>
+            </div>
+          </div>
+
+          {/* Calendar & Google / Phone Reminder */}
+          <div>
+            <div className="mb-1 flex items-center justify-between px-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93]">
+                Schedule &amp; Phone Calendar Alert
+              </span>
+              {dueDate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDueDate('');
+                    setDueTime('');
+                  }}
+                  className="text-[12px] font-medium text-[#FF3B30]"
+                >
+                  Clear date
+                </button>
+              )}
+            </div>
+            <div className="overflow-hidden rounded-2xl bg-white">
+              <div className="grid grid-cols-2 divide-x divide-black/[0.06] border-b border-black/[0.06]">
+                <label className="px-3 py-2">
+                  <span className="block text-[10px] font-semibold uppercase text-[#8E8E93]">
+                    Date
+                  </span>
+                  <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="mt-0.5 w-full bg-transparent text-[16px] outline-none"
+                  />
+                </label>
+                <label className="px-3 py-2">
+                  <span className="block text-[10px] font-semibold uppercase text-[#8E8E93]">
+                    Time (optional)
+                  </span>
+                  <input
+                    type="time"
+                    value={dueTime}
+                    onChange={(e) => setDueTime(e.target.value)}
+                    className="mt-0.5 w-full bg-transparent text-[16px] outline-none"
+                  />
+                </label>
+              </div>
+              {dueDate ? (
+                <div className="grid grid-cols-2 gap-2 p-2.5">
+                  {(() => {
+                    const selectedLoc = locations.find((l) => l.id === locationId);
+                    const locText = selectedLoc
+                      ? `${selectedLoc.name}${selectedLoc.city ? ` (${selectedLoc.city})` : ''}${selectedLoc.address ? ` - ${selectedLoc.address}` : ''}`
+                      : project.country_region;
+                    const calEvent = {
+                      id: target.item.id,
+                      title: title.trim() || target.item.title,
+                      date: dueDate,
+                      time: dueTime,
+                      projectName: project.name,
+                      location: locText,
+                      categoryLabel: isTask
+                        ? category === 'permit'
+                          ? 'Permit / Filing'
+                          : 'To-Do Task'
+                        : `Step of ${target.parentTask.title}`,
+                      details: [
+                        contactName ? `Contact: ${contactName}${contactPhone ? ` (${contactPhone})` : ''}` : '',
+                        notes.trim(),
+                      ]
+                        .filter(Boolean)
+                        .join('\n'),
+                    };
+                    return (
+                      <>
+                        <a
+                          href={buildGoogleCalendarUrl(calEvent)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] text-[13px] font-semibold text-white active:opacity-80"
+                        >
+                          <Calendar className="h-4 w-4" />
+                          <span>Google Calendar</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadIcsFile(
+                              [calEvent],
+                              `${(title.trim() || 'ops-item').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`,
+                              project.name
+                            )
+                          }
+                          className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#34C759]/15 text-[13px] font-semibold text-[#248A3D] active:opacity-80"
+                        >
+                          <Bell className="h-4 w-4" />
+                          <span>Phone Alert (.ics)</span>
+                        </button>
+                      </>
+                    );
+                  })()}
+                </div>
+              ) : (
+                <div className="px-4 py-2.5 text-[12px] text-[#8E8E93]">
+                  Pick a date above for 1-tap Google Calendar &amp; iPhone/Android alert sync.
+                </div>
+              )}
             </div>
           </div>
 

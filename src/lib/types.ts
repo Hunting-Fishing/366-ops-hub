@@ -17,6 +17,7 @@ export interface OpsProject {
   default_currency: Currency;
   exchange_rate_php: number;
   notes: string;
+  target_date: string | null;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -42,10 +43,12 @@ export interface OpsTask {
   contact_phone: string;
   contact_email: string;
   due_date: string | null;
+  due_time: string;
   is_completed: boolean;
   completed_by: string | null;
   completed_at: string | null;
   notes: string;
+  target_date: string | null;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -57,6 +60,7 @@ export interface OpsTaskSection {
   project_id: string;
   title: string;
   notes: string;
+  target_date: string | null;
   sort_order: number;
   created_at: string;
 }
@@ -73,10 +77,13 @@ export interface OpsTaskStep {
   quote_price: number | null;
   quote_currency: Currency;
   price_paid: boolean;
+  due_date: string | null;
+  due_time: string;
   is_completed: boolean;
   completed_by: string | null;
   completed_at: string | null;
   notes: string;
+  target_date: string | null;
   sort_order: number;
   created_at: string;
 }
@@ -103,6 +110,7 @@ export interface OpsLocation {
   open_hours: string;
   phone: string;
   notes: string;
+  target_date: string | null;
   sort_order: number;
   created_at: string;
 }
